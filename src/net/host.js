@@ -37,7 +37,7 @@ export async function hostRoom() {
   session.players = [{ id: 'host', name: displayName(), kart: 5, ready: true, ping: 0, host: true }];
   peer.on('connection', onConnection);
   peer.on('open', () => H('signal', 'back on the PeerJS server'));          // after a reconnect
-  peer.on('disconnected', () => { H('signal', 'lost the PeerJS server (new players cannot find the room), reconnecting'); if (!peer.destroyed) try { peer.reconnect(); } catch (_) { /* retried by PeerJS */ } });
+  peer.on('disconnected', () => { if (peer._closing || peer.destroyed) return; H('signal', 'lost the PeerJS server (new players cannot find the room), reconnecting'); try { peer.reconnect(); } catch (_) { /* retried by PeerJS */ } });
   peer.on('error', e => H('peer-error', e.type));
   lobbyTimer = setInterval(() => { if (!session.running) broadcastLobby(); }, 2000);   // ping updates
   broadcastLobby();
@@ -160,6 +160,7 @@ export function closeHost() {
   clearInterval(lobbyTimer);
   broadcast({ t: 'bye' });
   const peer = session.peer;
+  if (peer) peer._closing = true;           // closing on purpose: don't reconnect
   setTimeout(() => { for (const L of [...links.values()]) dropLink(L, true); try { peer && peer.destroy(); } catch (_) { /* ignore */ } }, 200);
   resetSession(null);
 }
