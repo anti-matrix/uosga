@@ -2,7 +2,7 @@
 // Racer class shared by player and AI: arcade physics with elevation (jumps, landings, falling
 // into gaps), drift, ice, wall collision, portals and lap counting.
 import * as THREE from 'three';
-import { N, ACC, BRAKE, DRAG, TURN, GRAVITY, AI_LEVELS } from './config.js';
+import { N, ACC, BRAKE, DRAG, TURN, GRAVITY, AI_LEVELS, KARTS, PLAYER_KART, PLAYER_MAX } from './config.js';
 import { settings } from './settings.js';
 import { scene } from './engine.js';
 import { angDiff, dirOf, rnd, clamp } from './utils.js';
@@ -49,18 +49,12 @@ export class Racer {
 // creates the eight racers and stores them in game.racers / game.player.
 // The order is the starting grid: the player starts 6th.
 export function createRacers() {
-  const player = new Racer('You', 0xff7a00, 0x2255ff, true, 44, 7);
-  game.player = player;
-  game.racers = [
-    new Racer('Blaze', 0xe8283a, 0x222222, false, 41, 3),
-    new Racer('Viper', 0x8a2be2, 0x111111, false, 40.8, 2),
-    new Racer('Moss', 0x2fbf4f, 0xffffff, false, 40, 5),
-    new Racer('Sunny', 0xffd400, 0x222222, false, 40.6, 4),
-    new Racer('Bolt', 0x2f7bff, 0xffd400, false, 40.5, 9),
-    player,
-    new Racer('Nova', 0xff4fa0, 0xffffff, false, 40.2, 6),
-    new Racer('Rook', 0x8a8f99, 0xe8283a, false, 39.8, 8),
-  ];
+  game.racers = KARTS.map((k, i) => {
+    const me = i === PLAYER_KART, r = new Racer(me ? 'You' : k.name, k.color, k.suit, me, me ? PLAYER_MAX : k.max, k.number);
+    r.kart = i;
+    return r;
+  });
+  game.player = game.racers[PLAYER_KART];
 }
 
 // race order: finished karts by time, then by progress. Sets r.rank (0 = leading), used by item odds.

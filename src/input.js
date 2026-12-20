@@ -16,12 +16,19 @@ import { audioInit } from './audio.js';
 
 // ---------- keyboard device ----------
 const keys = {}, hits = {};   // hits: pressed since the last poll, so a tap shorter than a frame still counts
+// text fields: while set, printable keys and Backspace go to this function instead of the game
+let textCapture = null;
+export const setTextCapture = fn => { textCapture = fn; };
 addEventListener('keydown', e => {
+  if (textCapture && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Backspace')) {
+    e.preventDefault(); audioInit(); textCapture(e.key); return;
+  }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (!keys[e.code]) hits[e.code] = true;
   keys[e.code] = true; audioInit();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('paste', e => { if (textCapture) for (const ch of (e.clipboardData && e.clipboardData.getData('text')) || '') textCapture(ch); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 let kbSteer = 0;   // keyboard steering ramps towards full lock at a speed set by keyboard sensitivity

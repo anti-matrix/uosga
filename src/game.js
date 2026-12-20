@@ -10,6 +10,7 @@ export const game = {
   racers: [],           // all racers, filled by createRacers() in racer.js
   player: null,
   paused: false,        // pause menu open: simulation frozen
+  net: null,            // online race in progress: the host or client object from src/net (null offline)
 };
 
 // Tiny event bus so game logic can announce things (hit, turbo, nitro) without knowing

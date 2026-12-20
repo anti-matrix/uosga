@@ -38,3 +38,29 @@ export const AI_LEVELS = {
 };
 export const MODES = ['arcade', 'easy', 'medium', 'hard'];
 export const MODE_NAME = { arcade: 'Arcade', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
+// ---- karts: the eight looks. Single-player: index PLAYER_KART is yours, the rest are AI rivals in
+// this grid order. Online: each player picks one (unique per room); max = AI base top speed.
+export const KARTS = [
+  { name: 'Blaze', color: 0xe8283a, suit: 0x222222, number: 3, max: 41 },
+  { name: 'Viper', color: 0x8a2be2, suit: 0x111111, number: 2, max: 40.8 },
+  { name: 'Moss',  color: 0x2fbf4f, suit: 0xffffff, number: 5, max: 40 },
+  { name: 'Sunny', color: 0xffd400, suit: 0x222222, number: 4, max: 40.6 },
+  { name: 'Bolt',  color: 0x2f7bff, suit: 0xffd400, number: 9, max: 40.5 },
+  { name: 'Comet', color: 0xff7a00, suit: 0x2255ff, number: 7, max: 40.4 },
+  { name: 'Nova',  color: 0xff4fa0, suit: 0xffffff, number: 6, max: 40.2 },
+  { name: 'Rook',  color: 0x8a8f99, suit: 0xe8283a, number: 8, max: 39.8 },
+];
+export const PLAYER_KART = 5, PLAYER_MAX = 44;   // human karts always use PLAYER_MAX
+
+// ---- online (src/net) ----
+// proto: bump when the network protocol changes; peers with another version are refused.
+export const NET = { proto: 1, maxRacers: 8, sendHz: 20, interpMs: 100, peerPrefix: 'uosga-' };
+// WebRTC ICE servers: Google's public STUN, plus an optional TURN server from Vite env vars
+// (VITE_TURN_URL may list several URLs separated by commas). Some home and mobile networks
+// (symmetric NAT, strict firewalls) can only connect through TURN.
+const ENV = import.meta.env || {};
+export const ICE_SERVERS = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  ...(ENV.VITE_TURN_URL ? [{ urls: ENV.VITE_TURN_URL.split(',').map(s => s.trim()), username: ENV.VITE_TURN_USER || '', credential: ENV.VITE_TURN_PASS || '' }] : []),
+];

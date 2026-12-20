@@ -3,7 +3,7 @@
 // Usable with keyboard (arrows/W/S/A/D, Enter/Space, Esc), any gamepad (D-pad or stick, A, B, Start)
 // and the mouse. Also handles controller hot-plug messages.
 import { game } from './game.js';
-import { pressed, getActivePad, getActivePadIndex } from './input.js';
+import { pressed, getActivePad, getActivePadIndex, setTextCapture } from './input.js';
 import { REMAP_STEPS, startCapture, stopCapture, pollCapture, getLayout, setLayout, clearLayout, needsRemap, describeBinding } from './gamepad.js';
 import { rumbleEnabled, toggleRumble, canRumble } from './rumble.js';
 import { isMuted, toggleMute, blip } from './audio.js';
@@ -20,15 +20,18 @@ let screen = null;        // null (closed) | 'title' | 'modes' | 'tracks' | 'mai
 let sel = 0, items = [], backTo = 'main';
 let remap = null;         // { index, id, step, layout }
 let hooks = { restart() {}, startTrack() {}, results: () => ({}) };
+let cur = null;           // definition of the screen on show
+const extra = {};         // screens added by other modules (the online menus in src/net)
+export function registerScreen(name, fn) { extra[name] = fn; }
 
 export function initMenu(h) { hooks = h; }
 export const menuOpen = () => screen !== null;
 export const menuScreen = () => screen;
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const padName = gp => esc(gp.id.replace(/\s*\(.*?\)\s*/g, ' ').trim().slice(0, 48) || 'Gamepad');
 const stars = (n, of = 5) => '★'.repeat(n) + `<span class="off">${'★'.repeat(of - n)}</span>`;
-const hexc = c => '#' + c.toString(16).padStart(6, '0');
+export const hexc = c => '#' + c.toString(16).padStart(6, '0');
 const bar = v => '▮'.repeat(v) + '▯'.repeat(10 - v);
 
 // ---------- screens ----------
@@ -38,6 +41,7 @@ function titleScreen() {
     text: '<div class="tag">Arcade kart racing · 5 tracks</div>',
     items: [
       { label: 'Race', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
+      ...(extra.online ? [{ label: 'Online', run: () => show('online') }] : []),
       { label: 'Controls & sensitivity', run: () => { backTo = 'title'; show('controls'); } },
       { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('title', sel); } },
       { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('title', sel); } },
@@ -130,7 +134,7 @@ function controlsScreen() {
       sensItem('keySens', 'Keyboard sensitivity'),
       { label: 'Remap controller', run: () => startRemap(gp), disabled: !gp },
       { label: 'Reset controller to default', run: () => { clearLayout(gp.id); toast('Controller layout reset'); show('controls', sel); }, disabled: !gp || !getLayout(gp.id) },
-      { label: 'Back', run: () => show(backTo, backTo === 'title' ? 1 : 3) },
+      { label: 'Back', run: () => show(backTo, backTo === 'title' ? (extra.online ? 2 : 1) : 3) },
     ],
   };
 }
@@ -185,10 +189,11 @@ function podium(st) {
 
 // ---------- rendering ----------
 const SCREENS = { title: titleScreen, modes: modesScreen, tracks: tracksScreen, main: mainScreen, controls: controlsScreen, remap: remapScreen, results: resultsScreen };
-function show(name, selIndex = 0) {
-  if (name !== 'results') stopConfetti();
+export function show(name, selIndex = 0) {
+  if (name !== 'results' && name !== 'netresults') stopConfetti();
   screen = name;
-  const def = SCREENS[name]();
+  const def = cur = (SCREENS[name] || extra[name])();
+  setTextCapture(def.capture || null);
   items = def.items;
   sel = Math.max(0, Math.min(selIndex, items.length - 1));
   if (items[sel] && items[sel].disabled) sel = items.findIndex(i => !i.disabled);
@@ -224,13 +229,15 @@ function activate() { const it = items[sel]; if (it && !it.disabled) it.run(); }
 // pause: false keeps the race running behind the menu (results screen)
 export function openMenu(name = 'main', pause = true) { if (pause) game.paused = true; show(name, name === 'tracks' ? track.index : 0); }
 export function closeMenu() {
-  stopCapture(); remap = null;
-  screen = null; game.paused = false;
+  stopCapture(); remap = null; setTextCapture(null);
+  screen = null; cur = null; game.paused = false;
   $('menu').hidden = true;
   stopConfetti();
 }
 // redraw the current screen (results update live as other karts finish)
 export function refreshMenu() { if (screen === 'results') { const s = sel; show('results', s); } }
+// redraw a screen if it is the one showing (lobby updates, live online results)
+export function refreshScreen(name) { if (screen === name) show(name, sel); }
 
 // ---------- remap ----------
 function startRemap(gp) {
@@ -261,8 +268,9 @@ function updateRemap() {
 }
 
 function back() {
+  if (cur && cur.back) return cur.back();
   if (screen === 'main') closeMenu();
-  else if (screen === 'controls') show(backTo, backTo === 'title' ? 1 : 3);
+  else if (screen === 'controls') show(backTo, backTo === 'title' ? (extra.online ? 2 : 1) : 3);
   else if (screen === 'tracks') show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode));
   else if (screen === 'modes') show(game.state === 'menu' ? 'title' : 'main', game.state === 'menu' ? 0 : 2);
   // title and results have no "back"
@@ -278,6 +286,7 @@ export function updateMenu() {
   if (pressed('ok')) activate();
   else if (pressed('back')) back();
   else if (pressed('pause') && screen === 'main') closeMenu();
+  else if (pressed('pause') && cur && cur.onPause) cur.onPause();
 }
 
 // ---------- hot-plug ----------
@@ -295,5 +304,5 @@ addEventListener('gamepaddisconnected', e => {
   const wasActive = e.gamepad.index === getActivePadIndex();
   if (screen === 'remap' && remap && remap.index === e.gamepad.index) cancelRemap();
   else if (screen === 'controls') show('controls', sel);
-  if (wasActive && !screen && game.state !== 'menu' && !game.player.finished) openMenu('main');   // pause mid-race
+  if (wasActive && !screen && game.state !== 'menu' && !game.player.finished) openMenu(game.net ? 'netpause' : 'main', !game.net);   // pause mid-race (online: overlay only)
 });

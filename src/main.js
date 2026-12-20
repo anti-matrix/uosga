@@ -22,6 +22,7 @@ import { recordResult } from './progress.js';
 import { startConfetti, stopConfetti } from './results.js';
 import { settings } from './settings.js';
 import { MODE_NAME } from './config.js';
+import { initNet } from './net/lobby.js';
 
 createRacers();
 
@@ -51,6 +52,8 @@ initMenu({
   startTrack: i => startTrack(i),
   results: () => result,
 });
+// online menus (src/net); only used once the player picks Online
+initNet({ toTitle: () => startTrack(0, true) });
 
 // ---------- finishing ----------
 function standings() {
