@@ -1,7 +1,7 @@
 // ================= HUD =================
-import { LAPS, ICON } from './config.js';
+import { ICON } from './config.js';
 import { $, clamp } from './utils.js';
-import { S } from './track.js';
+import { S, track } from './track.js';
 import { missiles } from './items.js';
 import { game } from './game.js';
 
@@ -20,13 +20,25 @@ export function updateMsg(dt) {
 }
 
 const mini = $('mini'), mctx = mini.getContext('2d');
-let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-for (const s of S) { minX = Math.min(minX, s.p.x); maxX = Math.max(maxX, s.p.x); minZ = Math.min(minZ, s.p.z); maxZ = Math.max(maxZ, s.p.z); }
-const mScale = 260 / Math.max(maxX - minX, maxZ - minZ);
-const mx = x => 20 + (x - minX) * mScale, mz = z => 20 + (z - minZ) * mScale;
-const trackPath = new Path2D();
-S.forEach((s, i) => i ? trackPath.lineTo(mx(s.p.x), mz(s.p.z)) : trackPath.moveTo(mx(s.p.x), mz(s.p.z)));
-trackPath.closePath();
+let mx = x => x, mz = z => z, trackPath = new Path2D(), gapPath = new Path2D(), portals = [];
+// called after a track is built
+export function buildMinimap() {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const s of S) { minX = Math.min(minX, s.p.x); maxX = Math.max(maxX, s.p.x); minZ = Math.min(minZ, s.p.z); maxZ = Math.max(maxZ, s.p.z); }
+  const sc = 260 / Math.max(maxX - minX, maxZ - minZ);
+  const ox = 20 + (260 - (maxX - minX) * sc) / 2, oz = 20 + (260 - (maxZ - minZ) * sc) / 2;
+  mx = x => ox + (x - minX) * sc; mz = z => oz + (z - minZ) * sc;
+  trackPath = new Path2D(); gapPath = new Path2D();
+  let pen = false, gpen = false;
+  S.forEach((s, i) => {
+    const x = mx(s.p.x), z = mz(s.p.z);
+    if (track.hidden[i]) { pen = false; gpen = false; return; }
+    if (pen) trackPath.lineTo(x, z); else { trackPath.moveTo(x, z); pen = true; }
+    if (track.gap[i]) { if (gpen) gapPath.lineTo(x, z); else { gapPath.moveTo(x, z); gpen = true; } } else gpen = false;
+  });
+  trackPath.lineTo(mx(S[0].p.x), mz(S[0].p.z));
+  portals = track.warps.flatMap(w => [S[w.from].p, S[w.to].p]);
+}
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 
 // also computes each racer's rank (used by item odds)
@@ -37,7 +49,7 @@ export function updateHUD() {
   sorted.forEach((r, i) => r.rank = i);
   const place = player.rank + 1;
   $('pos').innerHTML = `${place}<sup>${ordinal(place).slice(-2)}</sup>`;
-  $('lap').textContent = `${clamp(player.lap, 1, LAPS)}/${LAPS}`;
+  $('lap').textContent = `${clamp(player.lap, 1, track.laps)}/${track.laps}`;
   $('time').textContent = fmtTime(player.finished ? player.finishTime : raceTime);
   $('speed').innerHTML = `${Math.round(Math.abs(player.speed) * 3)} <small>km/h</small>`;
   $('boostBar').style.width = clamp(player.boost / 2.2, 0, 1) * 100 + '%';
@@ -52,7 +64,9 @@ export function updateHUD() {
   mctx.lineJoin = 'round';
   mctx.strokeStyle = 'rgba(0,0,0,.55)'; mctx.lineWidth = 14; mctx.stroke(trackPath);
   mctx.strokeStyle = '#e9e9e9'; mctx.lineWidth = 8; mctx.stroke(trackPath);
+  mctx.strokeStyle = '#ff5a3a'; mctx.lineWidth = 8; mctx.stroke(gapPath);
   mctx.fillStyle = '#111'; mctx.fillRect(mx(S[0].p.x) - 5, mz(S[0].p.z) - 5, 10, 10);
+  for (const p of portals) { mctx.fillStyle = '#b06aff'; mctx.beginPath(); mctx.arc(mx(p.x), mz(p.z), 6, 0, 7); mctx.fill(); }
   for (const m of missiles) { mctx.fillStyle = '#ff2020'; mctx.beginPath(); mctx.arc(mx(m.pos.x), mz(m.pos.z), 4, 0, 7); mctx.fill(); }
   for (const r of racers) {
     mctx.fillStyle = hex(r.color); mctx.strokeStyle = '#fff'; mctx.lineWidth = r.isPlayer ? 4 : 2;

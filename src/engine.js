@@ -12,13 +12,14 @@ export const ANISO = renderer.capabilities.getMaxAnisotropy();
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fd3ff);
 scene.fog = new THREE.Fog(0x8fd3ff, 160, 720);
-export const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1500);
+export const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 4000);
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x4a7a3a, 0.75));
+export const hemi = new THREE.HemisphereLight(0xffffff, 0x4a7a3a, 0.75);
+scene.add(hemi);
 // the shadow camera follows the player (see camera.js)
 export const sun = new THREE.DirectionalLight(0xfff4e0, 0.9);
 sun.castShadow = true;

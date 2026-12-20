@@ -10,6 +10,8 @@
 // Today there is one slot (keyboard + any gamepad). For split-screen, add a slot per player
 // with one device each, e.g.  slots.push({ devices: ['pad:0'] })  and call applySlot(1, racer2.input).
 import { readPad, padActive } from './gamepad.js';
+import { sensGain, keySteerRate } from './config.js';
+import { settings } from './settings.js';
 import { audioInit } from './audio.js';
 
 // ---------- keyboard device ----------
@@ -22,12 +24,16 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
-function readKeyboard() {
+let kbSteer = 0;   // keyboard steering ramps towards full lock at a speed set by keyboard sensitivity
+function readKeyboard(dt) {
   const K = c => !!(keys[c] || hits[c]);
+  const want = (((K('KeyA') || K('ArrowLeft')) ? 1 : 0) - ((K('KeyD') || K('ArrowRight')) ? 1 : 0)) * Math.min(1, sensGain(settings.keySens));
+  const step = keySteerRate(settings.keySens) * dt;
+  kbSteer = want === 0 ? 0 : Math.abs(want - kbSteer) <= step ? want : kbSteer + Math.sign(want - kbSteer) * step;
   const f = {
     gas: (K('KeyW') || K('ArrowUp')) ? 1 : 0,
     brake: (K('KeyS') || K('ArrowDown')) ? 1 : 0,
-    steer: ((K('KeyA') || K('ArrowLeft')) ? 1 : 0) - ((K('KeyD') || K('ArrowRight')) ? 1 : 0),
+    steer: kbSteer,
     drift: K('Space') || K('ShiftLeft') || K('ShiftRight'),
     use: K('KeyE') || K('KeyK'),
     pause: K('Escape') || K('KeyP'), start: K('Enter'),
@@ -55,13 +61,15 @@ export const connectedPads = () => (navigator.getGamepads ? [...navigator.getGam
 export const slots = [{ devices: ['keyboard', 'pad:any'] }];
 
 // read every device once per tick, call before anything asks for input
-export function pollInput() {
+export function pollInput(dt = 1 / 60) {
   for (const id in frames) prev[id] = frames[id];
-  frames.keyboard = readKeyboard();
+  frames.keyboard = readKeyboard(dt);
   const seen = new Set(['keyboard']);
   for (const gp of connectedPads()) {
     const id = 'pad:' + gp.index;
-    frames[id] = readPad(gp); seen.add(id);
+    const f = readPad(gp); seen.add(id);
+    f.steer = Math.max(-1, Math.min(1, f.steer * sensGain(settings.padSens)));   // controller sensitivity
+    frames[id] = f;
     if (!frames['pad:' + activePad] || padActive(gp)) activePad = gp.index;
   }
   // a vanished pad keeps activePad until another pad is used, so the disconnect handler can tell

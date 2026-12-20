@@ -1,38 +1,85 @@
-// ================= PAUSE MENU / CONTROLS / REMAP =================
-// Usable with keyboard (arrows/W/S, Enter/Space, Esc), any gamepad (D-pad or stick, A, B, Start)
+// ================= MENUS =================
+// Title, track select, pause, controls (sensitivity + remap), remap and results screens.
+// Usable with keyboard (arrows/W/S/A/D, Enter/Space, Esc), any gamepad (D-pad or stick, A, B, Start)
 // and the mouse. Also handles controller hot-plug messages.
 import { game } from './game.js';
 import { pressed, getActivePad, getActivePadIndex } from './input.js';
 import { REMAP_STEPS, startCapture, stopCapture, pollCapture, getLayout, setLayout, clearLayout, needsRemap, describeBinding } from './gamepad.js';
 import { rumbleEnabled, toggleRumble, canRumble } from './rumble.js';
-import { isMuted, toggleMute } from './audio.js';
-import { toast } from './hud.js';
+import { isMuted, toggleMute, blip } from './audio.js';
+import { settings, saveSettings } from './settings.js';
+import { progress, isUnlocked } from './progress.js';
+import { TRACKS } from './tracks.js';
+import { track } from './track.js';
+import { toast, ordinal, fmtTime } from './hud.js';
 import { $ } from './utils.js';
 
-let screen = null;        // null (closed) | 'main' | 'controls' | 'remap'
-let sel = 0, items = [];
+let screen = null;        // null (closed) | 'title' | 'tracks' | 'main' | 'controls' | 'remap' | 'results'
+let sel = 0, items = [], backTo = 'main';
 let remap = null;         // { index, id, step, layout }
-let hooks = { restart() {} };
+let hooks = { restart() {}, startTrack() {}, results: () => ({}) };
 
 export function initMenu(h) { hooks = h; }
 export const menuOpen = () => screen !== null;
+export const menuScreen = () => screen;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const padName = gp => esc(gp.id.replace(/\s*\(.*?\)\s*/g, ' ').trim().slice(0, 48) || 'Gamepad');
+const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+const hexc = c => '#' + c.toString(16).padStart(6, '0');
+const bar = v => '▮'.repeat(v) + '▯'.repeat(10 - v);
 
 // ---------- screens ----------
+function titleScreen() {
+  return {
+    title: 'UOSGA', cls: 'title',
+    text: '<div class="tag">Arcade kart racing · 5 tracks</div>',
+    items: [
+      { label: 'Race', run: () => show('tracks', Math.max(0, Math.min(TRACKS.length, progress.unlocked) - 1)) },
+      { label: 'Controls & sensitivity', run: () => { backTo = 'title'; show('controls'); } },
+      { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('title', sel); } },
+      { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('title', sel); } },
+    ],
+  };
+}
+
+function tracksScreen() {
+  return {
+    title: 'Choose a track',
+    text: 'Finish in the top 3 to unlock the next track.',
+    items: [
+      ...TRACKS.map((t, i) => {
+        const open = isUnlocked(i), best = progress.best[t.id];
+        return {
+          html: open
+            ? `<span class="num">${i + 1}</span><span class="nm">${esc(t.name)}</span><span class="st">${stars(t.difficulty)}</span><span class="bt">${best ? fmtTime(best) : '—'}</span>`
+            : `<span class="num">🔒</span><span class="nm">${esc(t.name)}</span><span class="st">${stars(t.difficulty)}</span><span class="bt">locked</span>`,
+          run: () => { if (open) { closeMenu(); hooks.startTrack(i); } else blip(160, 0.15); },
+          locked: !open,
+        };
+      }),
+      { label: 'Back', run: () => (game.state === 'menu' ? show('title', 0) : show('main', 2)) },
+    ],
+  };
+}
+
 function mainScreen() {
   return {
-    title: game.player.finished ? 'Race over' : 'Paused',
-    text: '',
+    title: 'Paused', text: `<b>${esc(track.def.name)}</b> · lap ${Math.max(1, Math.min(game.player.lap, track.laps))}/${track.laps}`,
     items: [
       { label: 'Resume', run: closeMenu },
       { label: 'Restart', run: () => { closeMenu(); hooks.restart(); } },
-      { label: 'Controls', run: () => show('controls') },
+      { label: 'Change track', run: () => show('tracks', track.index) },
+      { label: 'Controls & sensitivity', run: () => { backTo = 'main'; show('controls'); } },
       { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('main', sel); } },
       { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('main', sel); } },
     ],
   };
+}
+
+function sensItem(key, label) {
+  const change = d => { settings[key] = Math.max(1, Math.min(10, settings[key] + d)); saveSettings(); show('controls', sel); };
+  return { html: `<span class="nm">${label}</span><span class="sens">◀ ${bar(settings[key])} ${settings[key]} ▶</span>`, run: () => change(settings[key] >= 10 ? -9 : 1), adjust: change };
 }
 
 function controlsScreen() {
@@ -46,6 +93,7 @@ function controlsScreen() {
   return {
     title: 'Controls',
     text: `${status}
+      <div class="hintline">Sensitivity: ◀ ▶ (or ← → / D-pad) to change. Lower = gentler steering, higher = sharper.</div>
       <table>
         <tr><td>Accelerate</td><td>W / ↑ · A or RT (analog)</td></tr>
         <tr><td>Brake / reverse</td><td>S / ↓ · B or LT (analog)</td></tr>
@@ -57,9 +105,11 @@ function controlsScreen() {
         <tr><td>Mute</td><td>M</td></tr>
       </table>`,
     items: [
+      sensItem('padSens', 'Controller sensitivity'),
+      sensItem('keySens', 'Keyboard sensitivity'),
       { label: 'Remap controller', run: () => startRemap(gp), disabled: !gp },
       { label: 'Reset controller to default', run: () => { clearLayout(gp.id); toast('Controller layout reset'); show('controls', sel); }, disabled: !gp || !getLayout(gp.id) },
-      { label: 'Back', run: () => show('main', 2) },
+      { label: 'Back', run: () => show(backTo, backTo === 'title' ? 1 : 3) },
     ],
   };
 }
@@ -82,55 +132,89 @@ function remapScreen() {
   };
 }
 
+function resultsScreen() {
+  const R = hooks.results();           // { place, time, bestLap, record, unlockedNext, standings }
+  const p = R.place, win = p === 1;
+  const head = win ? 'VICTORY!' : p <= 3 ? `${ordinal(p)} PLACE!` : `${ordinal(p)} place`;
+  const rows = R.standings.map((s, i) => `<tr class="${s.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${hexc(s.color)}"></i>${esc(s.name)}</td><td>${s.finished ? fmtTime(s.time) : '<em>racing…</em>'}</td></tr>`).join('');
+  const notes = [
+    R.record ? '<span class="badge">NEW TRACK RECORD</span>' : '',
+    R.lapRecord ? '<span class="badge">BEST LAP RECORD</span>' : '',
+    R.unlockedNext ? `<span class="badge unlock">UNLOCKED: ${esc(TRACKS[track.index + 1].name)}</span>` : '',
+  ].join('');
+  const hasNext = track.index + 1 < TRACKS.length && isUnlocked(track.index + 1);
+  return {
+    title: head, cls: win ? 'results win' : 'results',
+    text: `<div class="podium">${podium(R.standings)}</div>
+      <div class="sub">${esc(track.def.name)} · time <b>${fmtTime(R.time)}</b> · best lap <b>${R.bestLap ? fmtTime(R.bestLap) : '—'}</b></div>
+      ${notes ? `<div class="notes">${notes}</div>` : ''}
+      <table class="stand">${rows}</table>`,
+    items: [
+      ...(hasNext ? [{ label: `Next race: ${TRACKS[track.index + 1].name} ▶`, run: () => { closeMenu(); hooks.startTrack(track.index + 1); } }] : []),
+      { label: 'Race again', run: () => { closeMenu(); hooks.restart(); } },
+      { label: 'Choose track', run: () => show('tracks', track.index) },
+    ],
+    hint: 'Enter / A select',
+  };
+}
+function podium(st) {
+  const order = [1, 0, 2], h = [70, 96, 52];
+  return order.map(i => st[i] ? `<div class="step s${i + 1} ${st[i].isPlayer ? 'me' : ''}"><div class="who"><i style="background:${hexc(st[i].color)}"></i>${esc(st[i].name)}</div><div class="blk" style="height:${h[order.indexOf(i)]}px">${i + 1}</div></div>` : '').join('');
+}
+
 // ---------- rendering ----------
+const SCREENS = { title: titleScreen, tracks: tracksScreen, main: mainScreen, controls: controlsScreen, remap: remapScreen, results: resultsScreen };
 function show(name, selIndex = 0) {
   screen = name;
-  const def = name === 'main' ? mainScreen() : name === 'controls' ? controlsScreen() : remapScreen();
+  const def = SCREENS[name]();
   items = def.items;
-  sel = Math.min(selIndex, items.length - 1);
+  sel = Math.max(0, Math.min(selIndex, items.length - 1));
   if (items[sel] && items[sel].disabled) sel = items.findIndex(i => !i.disabled);
+  $('menu').className = def.cls || '';
   $('menuTitle').textContent = def.title;
   $('menuText').innerHTML = def.text;
   $('menuHint').textContent = def.hint || '↑ ↓ / D-pad move · Enter / A select · Esc / B back';
   const box = $('menuItems'); box.innerHTML = '';
   items.forEach((it, i) => {
     const b = document.createElement('button');
-    b.type = 'button'; b.textContent = it.label; b.disabled = !!it.disabled; b.tabIndex = -1;
-    b.setAttribute('role', 'menuitem');
+    b.type = 'button'; b.tabIndex = -1; b.disabled = !!it.disabled; b.setAttribute('role', 'menuitem');
+    if (it.html) b.innerHTML = it.html; else b.textContent = it.label;
+    if (it.locked) b.classList.add('locked');
     b.addEventListener('mousedown', e => e.preventDefault());   // keep focus off buttons: Enter/Space are handled by the input layer
-    b.addEventListener('click', () => { sel = i; activate(); });
+    b.addEventListener('click', e => {
+      sel = i;
+      if (it.adjust) { const r = b.getBoundingClientRect(); it.adjust(e.clientX < r.left + r.width * 0.62 ? -1 : 1); } else activate();
+    });
     b.addEventListener('mousemove', () => { if (sel !== i && !it.disabled) { sel = i; highlight(); } });
     box.appendChild(b);
   });
   $('menu').hidden = false;
   highlight();
 }
-function highlight() {
-  [...$('menuItems').children].forEach((b, i) => b.classList.toggle('sel', i === sel));
-}
+function highlight() { [...$('menuItems').children].forEach((b, i) => b.classList.toggle('sel', i === sel)); }
 function move(d) {
   if (!items.length) return;
-  for (let k = 0; k < items.length; k++) {
-    sel = (sel + d + items.length) % items.length;
-    if (!items[sel].disabled) break;
-  }
+  for (let k = 0; k < items.length; k++) { sel = (sel + d + items.length) % items.length; if (!items[sel].disabled) break; }
   highlight();
 }
 function activate() { const it = items[sel]; if (it && !it.disabled) it.run(); }
 
-export function openMenu(name = 'main') { game.paused = true; show(name); }
+// pause: false keeps the race running behind the menu (results screen)
+export function openMenu(name = 'main', pause = true) { if (pause) game.paused = true; show(name, name === 'tracks' ? track.index : 0); }
 export function closeMenu() {
   stopCapture(); remap = null;
   screen = null; game.paused = false;
   $('menu').hidden = true;
 }
+// redraw the current screen (results update live as other karts finish)
+export function refreshMenu() { if (screen === 'results') { const s = sel; show('results', s); } }
 
 // ---------- remap ----------
 function startRemap(gp) {
   if (!gp) return;
   remap = { index: gp.index, id: gp.id, step: 0, layout: {} };
   startCapture(gp);
-  game.paused = true;
+  if (game.state !== 'menu') game.paused = true;
   show('remap');
 }
 function nextRemapStep() {
@@ -153,14 +237,23 @@ function updateRemap() {
   if (b) { remap.layout[REMAP_STEPS[remap.step][0]] = b; nextRemapStep(); }
 }
 
+function back() {
+  if (screen === 'main') closeMenu();
+  else if (screen === 'controls') show(backTo, backTo === 'title' ? 1 : 3);
+  else if (screen === 'tracks') show(game.state === 'menu' ? 'title' : 'main', game.state === 'menu' ? 0 : 2);
+  // title and results have no "back"
+}
+
 // call once per tick while the menu is open (after pollInput)
 export function updateMenu() {
   if (screen === 'remap') return updateRemap();
   if (pressed('up')) move(-1);
   if (pressed('down')) move(1);
+  const it = items[sel];
+  if (it && it.adjust) { if (pressed('left')) it.adjust(-1); if (pressed('right')) it.adjust(1); }
   if (pressed('ok')) activate();
-  else if (pressed('back')) { if (screen === 'main') closeMenu(); else show('main', screen === 'controls' ? 2 : 0); }
-  else if (pressed('pause')) closeMenu();
+  else if (pressed('back')) back();
+  else if (pressed('pause') && screen === 'main') closeMenu();
 }
 
 // ---------- hot-plug ----------
@@ -169,6 +262,7 @@ addEventListener('gamepadconnected', e => {
   toast('Controller connected');
   if (needsRemap(gp) && screen !== 'remap') {
     toast('New controller: let\'s set up its buttons', 3.5);
+    backTo = screen === 'title' || game.state === 'menu' ? 'title' : 'main';
     startRemap(gp);
   } else if (screen === 'controls') show('controls', sel);
 });
@@ -177,5 +271,5 @@ addEventListener('gamepaddisconnected', e => {
   const wasActive = e.gamepad.index === getActivePadIndex();
   if (screen === 'remap' && remap && remap.index === e.gamepad.index) cancelRemap();
   else if (screen === 'controls') show('controls', sel);
-  if (wasActive && !screen && !game.player.finished) openMenu('main');   // pause mid-race
+  if (wasActive && !screen && game.state !== 'menu' && !game.player.finished) openMenu('main');   // pause mid-race
 });

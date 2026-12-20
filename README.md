@@ -2,6 +2,21 @@
 
 UOSGA (project name `uosga`) is a 3D kart racing prototype in the browser, built with Three.js. All graphics and sounds are generated in code, so the project has no asset files.
 
+## Tracks
+
+Five races, played as levels: finish in the top 3 to unlock the next one. Best times are saved in the browser.
+
+| # | Track | Difficulty | What's there |
+|---|---|---|---|
+| 1 | Green Valley | ★☆☆☆☆ | Flat meadow circuit, the original layout with a wider road |
+| 2 | Sunset Canyon | ★★☆☆☆ | Desert hills, kicker-ramp jumps, rock and barrel bumpers, tar slicks |
+| 3 | Frost Peak | ★★★☆☆ | A climb to 50 m, slippery ice, swinging pendulums, a portal off the summit |
+| 4 | Lava Forge | ★★★★☆ | Road over a lava sea, gap jumps, sliding pistons, spinning bars, a portal and a shortcut portal |
+| 5 | Star Circuit | ★★★★★ | Floating neon road in space, three gap jumps, jump pads, every hazard, two portals and two shortcuts |
+
+Tips: hold drift through corners for a turbo, hit the boost strip before a gap at full speed, and look for the small orange portals: they are shortcuts.
+Add `?unlockall` to the address to try every track without unlocking them.
+
 ## Run
 
 ```bash
@@ -27,7 +42,8 @@ Then open the address Vite prints (usually http://localhost:5173).
 | Restart after the race | Enter | Start |
 | Mute | M | (pause menu) |
 
-**Pause menu**: Resume, Restart, Controls, Rumble on/off, Sound on/off. Navigate with the arrow keys / W, S + Enter + Esc,
+**Pause menu**: Resume, Restart, Change track, Controls & sensitivity, Rumble on/off, Sound on/off.
+**Sensitivity**: Controls screen → Controller / Keyboard sensitivity (1–10, default 5). Lower = gentler steering, higher = sharper. Saved in the browser. Navigate with the arrow keys / W, S + Enter + Esc,
 or with the D-pad or stick + A + B. The mouse works too.
 
 **Controllers**

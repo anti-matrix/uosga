@@ -1,44 +1,77 @@
 // ================= AI =================
-// Follows the track with a lookahead point, slows for bends, goes for item boxes,
-// uses items, light rubber-banding.
+// Follows the track with a lookahead point, slows for bends and ice, lines up straight and flat out
+// for gap jumps, steers around hazards, goes for item boxes and (on harder tracks) shortcut portals,
+// uses items, light rubber-banding. Sample counts were tuned on the original track, so they are
+// scaled by track.k to mean the same distance on every track.
 import * as THREE from 'three';
-import { W, N } from './config.js';
+import { N } from './config.js';
 import { angDiff, clamp, rnd } from './utils.js';
-import { S } from './track.js';
+import { S, track, wrap, samplesFor } from './track.js';
 import { itemBoxes, useItem } from './items.js';
+import { dangersAhead, shortcuts } from './obstacles.js';
+import { aiBase } from './racer.js';
 import { game } from './game.js';
 
 const _v = new THREE.Vector3();
 
+// lateral position closest to `want` that keeps clear of the danger intervals
+function avoid(want, intervals) {
+  if (!intervals.length) return want;
+  const lim = track.W / 2 - 2.5;
+  const blocked = l => intervals.some(([a, b]) => l > a && l < b);
+  if (!blocked(want)) return want;
+  let best = want, bestCost = Infinity;
+  for (let l = -lim; l <= lim; l += 1) {
+    if (blocked(l)) continue;
+    const c = Math.abs(l - want); if (c < bestCost) { bestCost = c; best = l; }
+  }
+  return best;
+}
+
 export function aiInput(r, dt) {
-  const { player, racers } = game;
+  const { player, racers } = game, k = track.k;
   r.aiTimer -= dt;
-  if (r.aiTimer <= 0) { r.aiTimer = 1.5 + Math.random() * 2.5; r.aiLat = rnd(W / 2 - 3); }
-  // steer toward empty item boxes nearby when holding nothing
+  if (r.aiTimer <= 0) { r.aiTimer = 1.5 + Math.random() * 2.5; r.aiLat = rnd(track.W / 2 - 4); }
   let lat = r.aiLat;
+  // steer toward item boxes nearby when holding nothing
   if (!r.item && !r.rolling) {
     for (const b of itemBoxes) {
-      const ahead = (b.idx - r.idx + N) % N;
-      if (b.respawn <= 0 && ahead > 10 && ahead < 60) { lat = b.lat; break; }
+      const ahead = wrap(b.idx - r.idx);
+      if (b.respawn <= 0 && ahead > 10 * k && ahead < 60 * k) { lat = b.lat; break; }
     }
   }
-  const look = Math.round(8 + Math.max(0, r.speed) * 0.35), s = S[(r.idx + look) % N];
+  // shortcut portals: decided once per approach
+  for (const sc of shortcuts) {
+    const ahead = wrap(sc.from - r.idx);
+    if (ahead < samplesFor(90) && ahead > 2) {
+      if (r.aiScKey !== sc.from) { r.aiScKey = sc.from; r.aiShortcut = Math.random() < (track.def.aiShortcut || 0); }
+      if (r.aiShortcut) lat = sc.lat;
+    }
+  }
+  // gap ahead: centre line, flat out
+  let gapAhead = false;
+  for (const g of track.gaps) { const a = wrap(g.start - r.idx); if (a < samplesFor(110)) { gapAhead = true; lat = 0; } }
+  if (!gapAhead) lat = avoid(lat, dangersAhead(r, 6, 55));
+
+  const look = Math.round((8 + Math.max(0, r.speed) * 0.35) * k), s = S[(r.idx + look) % N];
   const tgt = _v.copy(s.p).addScaledVector(s.side, lat);
   const diff = angDiff(Math.atan2(tgt.x - r.pos.x, tgt.z - r.pos.z), r.heading);
   r.input.steer = clamp(diff * 2.5, -1, 1);
-  const bend = Math.abs(angDiff(S[(r.idx + 40) % N].h, S[r.idx].h));
-  const cap = r.maxSpeed * (1 - Math.min(0.35, bend * 0.35));
+  const bend = Math.abs(angDiff(S[(r.idx + Math.round(40 * k)) % N].h, S[r.idx].h));
+  let cap = r.maxSpeed * (1 - Math.min(0.35, bend * 0.35));
+  if (track.ice[r.idx] || track.ice[wrap(r.idx + samplesFor(25))]) cap = Math.min(cap, r.maxSpeed * (1 - Math.min(0.5, bend * 0.6)));
+  if (gapAhead) cap = r.maxSpeed * 1.5;
   r.input.throttle = r.speed < cap ? 1 : (r.speed > cap + 3 ? -1 : 0);
   r.input.drift = false;
   if (!r.isPlayer) {
-    const dp = player.progress - r.progress;           // light rubber-banding
-    r.maxSpeed = r.baseMax + clamp(dp / 60, -4, 5);
+    const dp = (player.progress - r.progress) / k;       // light rubber-banding (in original samples)
+    r.maxSpeed = aiBase(r) + clamp(dp / 60, -4, 5);
   }
   if (r.item && r.rolling <= 0) {
     r.itemTimer -= dt;
     if (r.itemTimer <= 0) {
       let go = true;
-      if (r.item === 'mine') go = racers.some(o => o !== r && r.progress - o.progress > 0 && r.progress - o.progress < 50) || r.itemTimer < -6;
+      if (r.item === 'mine') go = racers.some(o => o !== r && r.progress - o.progress > 0 && r.progress - o.progress < 50 * k) || r.itemTimer < -6;
       if (r.item === 'nitro') go = bend < 0.25;
       if (r.item === 'missile') go = racers.some(o => o !== r && o.progress - r.progress > 0 && o.progress - r.progress < N * 0.3);
       if (go) useItem(r);

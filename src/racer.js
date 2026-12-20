@@ -1,83 +1,89 @@
 // ================= RACERS =================
-// Racer class shared by player and AI, arcade physics, drift, wall collision, lap counting.
+// Racer class shared by player and AI: arcade physics with elevation (jumps, landings, falling
+// into gaps), drift, ice, wall collision, portals and lap counting.
 import * as THREE from 'three';
-import { W, N, LAPS, ACC, BRAKE, DRAG, TURN } from './config.js';
+import { N, ACC, BRAKE, DRAG, TURN, GRAVITY } from './config.js';
 import { scene } from './engine.js';
-import { angDiff, dirOf, rnd } from './utils.js';
-import { S, nearestIdx } from './track.js';
+import { angDiff, dirOf, rnd, clamp } from './utils.js';
+import { S, track, nearestIdx, groundAt, samplesFor, latOf, wrap } from './track.js';
 import { makeKart } from './kart.js';
 import { spawn } from './particles.js';
+import { addSkid } from './effects.js';
+import { tryWarp } from './obstacles.js';
 import { blip } from './audio.js';
-import { showMsg, ordinal, fmtTime } from './hud.js';
+import { showMsg } from './hud.js';
 import { game, events } from './game.js';
 
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _v = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const IDLE = { throttle: 0, steer: 0, drift: false, use: false };
 
 export class Racer {
-  constructor(name, color, suit, isPlayer, baseMax) {
+  constructor(name, color, suit, isPlayer, baseMax, number) {
     Object.assign(this, {
-      name, color, isPlayer, baseMax,
-      mesh: makeKart(color, suit), pos: new THREE.Vector3(),
+      name, color, isPlayer, baseMax, number,
+      mesh: makeKart(color, suit, number), pos: new THREE.Vector3(),
       // written by input.js (player) or ai.js; game logic never knows which device is used
       input: { throttle: 0, steer: 0, drift: false, use: false }
     });
+    this.mesh.rotation.order = 'YXZ';
     this.reset();
     scene.add(this.mesh);
   }
   // race state back to the values of a fresh racer (position is set by placeOnGrid)
   reset() {
     Object.assign(this, {
-      maxSpeed: this.baseMax, heading: 0, speed: 0,
+      maxSpeed: this.baseMax, heading: 0, moveH: 0, speed: 0,
       idx: 0, lap: 0, half: true, item: null, pending: null, rolling: 0, itemTimer: 0,
-      boost: 0, spin: 0, drift: 0, driftCharge: 0, y: 0, vy: 0, scrape: 0, lat: 0, turn: 0,
-      finished: false, finishTime: 0, rank: 0, aiTimer: 0, aiLat: 0, hitCd: 0,
+      boost: 0, spin: 0, drift: 0, driftCharge: 0, y: 0, wy: 0, vy: 0, air: false, pitch: 0,
+      scrape: 0, lat: 0, turn: 0, bumpCd: 0, skidT: 0,
+      finished: false, finishTime: 0, rank: 0, aiTimer: 0, aiLat: 0, hitCd: 0, aiShortcut: false,
+      lapStart: 0, lapTimes: [],
     });
-    Object.assign(this.input, { throttle: 0, steer: 0, drift: false, use: false });
-    const body = this.mesh.userData.body;
-    body.rotation.set(0, 0, 0);
+    Object.assign(this.input, IDLE);
+    this.mesh.userData.body.rotation.set(0, 0, 0);
   }
   get progress() { return this.lap * N + this.idx; }
 }
 
-// creates the four racers on the grid and stores them in game.racers / game.player
+// creates the four racers and stores them in game.racers / game.player
 export function createRacers() {
-  const player = new Racer('You', 0xff7a00, 0x2255ff, true, 44);
-  const racers = [
-    new Racer('Red', 0xe8283a, 0x222222, false, 41),
-    new Racer('Green', 0x2fbf4f, 0xffffff, false, 40),
-    new Racer('Blue', 0x2f7bff, 0xffd400, false, 40.5),
-    player
-  ];
+  const player = new Racer('You', 0xff7a00, 0x2255ff, true, 44, 7);
   game.player = player;
-  game.racers = racers;
-  placeOnGrid();
+  game.racers = [
+    new Racer('Blaze', 0xe8283a, 0x222222, false, 41, 3),
+    new Racer('Moss', 0x2fbf4f, 0xffffff, false, 40, 5),
+    new Racer('Bolt', 0x2f7bff, 0xffd400, false, 40.5, 9),
+    player,
+  ];
 }
 
 function placeOnGrid() {
-  [[N - 12, 4.5], [N - 12, -4.5], [N - 24, 4.5], [N - 24, -4.5]].forEach(([i, lat], k) => {
-    const r = game.racers[k], s = S[i];
-    r.pos.copy(s.p).addScaledVector(s.side, lat); r.heading = s.h; r.idx = i; r.aiLat = lat;
-    r.mesh.position.set(r.pos.x, 0, r.pos.z); r.mesh.rotation.y = r.heading;
+  const rows = [[samplesFor(17), 0.45], [samplesFor(17), -0.45], [samplesFor(33), 0.45], [samplesFor(33), -0.45]];
+  rows.forEach(([back, latF], k) => {
+    const r = game.racers[k], i = wrap(-back), s = S[i], lat = latOf(latF);
+    r.pos.copy(s.p).addScaledVector(s.side, lat); r.pos.y = 0;
+    r.heading = r.moveH = s.h; r.idx = i; r.aiLat = lat; r.wy = s.p.y;
+    r.mesh.position.set(r.pos.x, r.wy, r.pos.z); r.mesh.rotation.set(0, r.heading, 0);
   });
 }
 
-// back to the starting grid for a restart
+// back to the starting grid (restart or new track); AI gets the track's difficulty bonus
 export function resetRacers() {
-  for (const r of game.racers) r.reset();
+  for (const r of game.racers) { r.reset(); if (!r.isPlayer) r.maxSpeed = r.baseMax + (track.def.aiSpeed || 0); }
   placeOnGrid();
 }
+export const aiBase = r => r.baseMax + (track.def.aiSpeed || 0);
 
 function onLap(r) {
   const { player, racers } = game;
-  if (r.lap > LAPS && !r.finished) {
+  if (r.lap >= 2) r.lapTimes.push(game.raceTime - r.lapStart);
+  r.lapStart = game.raceTime;
+  if (r.lap > track.laps && !r.finished) {
     r.finished = true; r.finishTime = game.raceTime;
-    if (r === player) {
-      const place = racers.filter(o => o.finished).length;
-      showMsg(`FINISHED ${ordinal(place)}!<small>${fmtTime(game.raceTime)} · press Enter / Start to race again</small>`, 9999);
-      blip(880, 0.4);
-    }
+    events.emit('finish', r, racers.filter(o => o.finished).length);
   } else if (r === player && r.lap > 1) {
-    showMsg(r.lap === LAPS ? 'FINAL LAP!' : 'LAP ' + r.lap, 1.4); blip(660, 0.2);
+    showMsg(r.lap === track.laps ? 'FINAL LAP!' : 'LAP ' + r.lap, 1.4); blip(r.lap === track.laps ? 880 : 660, 0.2);
+    events.emit('lap', r);
   }
 }
 
@@ -94,29 +100,44 @@ export function tickItemRoll(r, dt) {
   if (r.rolling > 0) { r.rolling -= dt; if (r.rolling <= 0) { r.item = r.pending; r.itemTimer = 1 + Math.random() * 3; if (r === game.player) blip(780, 0.1); } }
 }
 
+// first solid sample at or after i (skips gaps)
+function solidFrom(i) { let k = i; while (track.gap[k] || track.hidden[k]) k = wrap(k + 1); return k; }
+
+// fell into a gap / off the world: back on the road just after the hole, slowly
+function fellOff(r) {
+  const i = solidFrom(wrap(r.idx + samplesFor(6)));
+  const k = wrap(i + samplesFor(6)), s = S[k];
+  r.pos.copy(s.p).addScaledVector(s.side, clamp(r.lat, -track.W / 4, track.W / 4)); r.pos.y = 0;
+  r.idx = k; r.heading = r.moveH = s.h; r.wy = s.p.y + 3; r.vy = 0; r.air = true;
+  r.speed = 10; r.drift = 0; r.boost = 0; r.spin = 0;
+  events.emit('fall', r);
+}
+
 export function updateRacer(r, dt) {
   const player = game.player;
   const live = game.state === 'race' && r.spin <= 0;
-  const inp = live ? r.input : { throttle: 0, steer: 0, drift: false, use: false };
+  const inp = live ? r.input : IDLE;
   const max = r.maxSpeed * (r.boost > 0 ? 1.45 : 1);
+  const onIce = !!track.ice[r.idx] && !r.air;
   r.hitCd -= dt;
 
   if (r.spin > 0) { r.spin -= dt; r.speed *= Math.pow(0.12, dt); }
-  else {
+  else if (!r.air) {
     // throttle is analog (-1..1). Full throttle behaves exactly as before; partial throttle
     // accelerates more gently and coasts once the kart is above that fraction of top speed.
-    const thr = inp.throttle;
-    if (thr > 0 && (thr >= 1 || r.speed < max * thr)) r.speed += ACC * thr * dt * (r.boost > 0 ? 1.8 : 1);
-    else if (thr < 0) r.speed -= (r.speed > 0 ? BRAKE : ACC * 0.6) * -thr * dt;
-    else r.speed -= Math.sign(r.speed) * Math.min(Math.abs(r.speed), DRAG * dt);
+    const thr = inp.throttle, grip = onIce ? 0.55 : 1;
+    if (thr > 0 && (thr >= 1 || r.speed < max * thr)) r.speed += ACC * thr * dt * (r.boost > 0 ? 1.8 : 1) * grip;
+    else if (thr < 0) r.speed -= (r.speed > 0 ? BRAKE : ACC * 0.6) * -thr * dt * grip;
+    else r.speed -= Math.sign(r.speed) * Math.min(Math.abs(r.speed), DRAG * dt * (onIce ? 0.4 : 1));
+    r.speed -= GRAVITY * S[r.idx].slope * 0.3 * dt;      // uphill slows you down, downhill speeds you up
   }
   if (r.boost > 0) { r.boost -= dt; if (r.speed < max) r.speed += 40 * dt; }
   if (r.speed > max) r.speed = Math.max(max, r.speed - 30 * dt);
   r.speed = Math.max(r.speed, -12);
 
   // drift: hop in, charge while sliding, release for a turbo
-  if (inp.drift && !r.drift && Math.abs(inp.steer) > 0.2 && r.speed > 18 && r.y <= 0.01) {
-    r.drift = Math.sign(inp.steer); r.driftCharge = 0; r.vy = 4.5;
+  if (inp.drift && !r.drift && Math.abs(inp.steer) > 0.2 && r.speed > 18 && !r.air) {
+    r.drift = Math.sign(inp.steer); r.driftCharge = 0; r.vy = 4.5; r.air = true;
   }
   if (r.drift && (!inp.drift || r.speed < 12 || r.spin > 0)) {
     if (r.spin <= 0) {
@@ -126,52 +147,87 @@ export function updateRacer(r, dt) {
     r.drift = 0; r.driftCharge = 0;
   }
   const speedFactor = Math.min(1, Math.abs(r.speed) / 12);
-  if (r.drift) { r.driftCharge += dt; r.turn = r.drift * (1.0 + 0.6 * inp.steer * r.drift) * TURN * 0.85; }
-  else r.turn = inp.steer * TURN * speedFactor * (r.speed < 0 ? -1 : 1);
+  const turnGrip = (onIce ? 0.75 : 1) * (r.air && !r.drift ? 0.6 : 1);
+  if (r.drift) { r.driftCharge += dt * (onIce ? 1.25 : 1); r.turn = r.drift * (1.0 + 0.6 * inp.steer * r.drift) * TURN * 0.85 * turnGrip; }
+  else r.turn = inp.steer * TURN * speedFactor * (r.speed < 0 ? -1 : 1) * turnGrip;
   if (r.spin <= 0) r.heading += r.turn * dt;
 
-  // vertical hop / spin-out bounce
-  r.vy -= 25 * dt; r.y += r.vy * dt; if (r.y < 0) { r.y = 0; r.vy = 0; }
+  // direction of travel: follows the nose instantly on tarmac, lags behind on ice
+  if (onIce) r.moveH += angDiff(r.heading, r.moveH) * Math.min(1, 1.6 * dt);
+  else r.moveH = r.heading;
 
-  const fwd = dirOf(r.heading);
+  const fwd = dirOf(r.moveH);
   r.pos.addScaledVector(fwd, r.speed * dt);
-  if (r.drift) r.pos.addScaledVector(_v2.set(fwd.z, 0, -fwd.x), -r.drift * r.speed * 0.12 * dt);
+  if (r.drift) { const nose = dirOf(r.heading); r.pos.addScaledVector(_v.set(nose.z, 0, -nose.x), -r.drift * r.speed * 0.12 * dt); }
+
+  updateIdx(r);
+  tryWarp(r);
 
   // keep inside the walls
-  updateIdx(r);
   const s = S[r.idx];
-  const lat = _v.copy(r.pos).sub(s.p).dot(s.side), lim = W / 2 - 1.1;
+  const lat = _v.copy(r.pos).sub(s.p).dot(s.side), lim = track.W / 2 - 1.1;
   r.scrape = 0;
   if (Math.abs(lat) > lim) {
     r.pos.addScaledVector(s.side, -(lat - Math.sign(lat) * lim));
     r.speed *= Math.pow(0.35, dt); r.scrape = Math.sign(lat);
-    if (r.speed > 0) r.heading += angDiff(s.h, r.heading) * Math.min(1, 3 * dt);
+    if (r.speed > 0) { r.heading += angDiff(s.h, r.heading) * Math.min(1, 3 * dt); r.moveH = r.heading; }
   }
   r.lat = lat;
 
+  // vertical: follow the road, take off where it falls away faster than gravity, land, fall into gaps
+  const solid = !track.gap[r.idx] && !track.hidden[r.idx];
+  const gy = solid ? groundAt(r.idx, r.pos.x, r.pos.z) : -Infinity;
+  if (r.air) {
+    r.vy -= GRAVITY * dt; r.wy += r.vy * dt;
+    if (r.wy <= gy) {
+      const impact = -r.vy; r.wy = gy; r.air = false; r.vy = 0;
+      if (impact > 10) {
+        events.emit('land', r, impact);
+        for (let k = 0; k < 10; k++) spawn(r.pos.x + rnd(1.5), gy + 0.3, r.pos.z + rnd(1.5), rnd(4), 1 + Math.random() * 2, rnd(4), 0xcab89a, 0.4, 0.6, 2.5);
+      }
+    }
+  } else {
+    const pred = r.wy + r.vy * dt - 0.5 * GRAVITY * dt * dt;
+    if (gy < pred - 0.05) { r.air = true; r.wy = pred; r.vy -= GRAVITY * dt; }
+    else { r.vy = clamp((gy - r.wy) / Math.max(dt, 1e-3), -40, 40); r.wy = gy; }
+  }
+  if (!solid && r.wy < s.p.y - 10) fellOff(r);
+  r.y = Number.isFinite(gy) ? Math.max(0, r.wy - gy) : 99;
+
   // visuals
-  const { body, wheels, fronts } = r.mesh.userData;
-  r.mesh.position.set(r.pos.x, r.y, r.pos.z);
-  r.mesh.rotation.y = r.heading;
+  const ud = r.mesh.userData, { body, wheels, fronts } = ud;
+  const pitchT = r.air ? Math.atan2(r.vy, Math.max(12, Math.abs(r.speed))) * 0.6 : Math.atan(S[r.idx].slope);
+  r.pitch += (pitchT - r.pitch) * Math.min(1, (r.air ? 3 : 10) * dt);
+  r.mesh.position.set(r.pos.x, r.wy, r.pos.z);
+  r.mesh.rotation.set(-r.pitch, r.heading, 0);
   if (r.spin > 0) body.rotation.y += 15 * dt;
   else { const cur = angDiff(body.rotation.y, 0); body.rotation.y = cur + ((r.drift ? r.drift * 0.45 : 0) - cur) * Math.min(1, 10 * dt); }
   body.rotation.z += ((r.drift ? -r.drift * 0.08 : -r.turn * 0.03) - body.rotation.z) * Math.min(1, 8 * dt);
   for (const { w, r: rad } of wheels) w.rotation.x += r.speed * dt / rad;
-  for (const f of fronts) f.rotation.y = inp.steer * 0.45;
+  for (const f of fronts) f.rotation.y = clamp(inp.steer, -1, 1) * 0.45;
+  ud.exhaust.emissiveIntensity += ((r.boost > 0 ? 1.6 : r.speed > 30 ? 0.25 : 0) - ud.exhaust.emissiveIntensity) * Math.min(1, 6 * dt);
+  for (const fl of ud.flames) { fl.visible = r.boost > 0; if (fl.visible) fl.scale.set(0.8 + Math.random() * 0.4, 0.8 + Math.random() * 0.6, 1); }
+  ud.blob.visible = Number.isFinite(gy);
+  if (ud.blob.visible) { ud.blob.position.y = gy - r.wy + 0.05; const k = clamp(1 - r.y / 8, 0.2, 1); ud.blob.scale.set(k, 1, k); ud.blob.material.opacity = k; }
 
-  // particles
-  const sideV = _v3.set(fwd.z, 0, -fwd.x);
-  if (r.boost > 0) for (const sx of [0.45, -0.45]) {
-    const bx = r.pos.x - fwd.x * 2 + sideV.x * sx, bz = r.pos.z - fwd.z * 2 + sideV.z * sx;
-    spawn(bx, r.y + 0.65, bz, -fwd.x * 6 + rnd(1), rnd(1), -fwd.z * 6 + rnd(1), Math.random() < 0.5 ? 0xff7a00 : 0xffd23f, 0.3, 0.22, 1.5);
+  // particles and skid marks
+  const nose = dirOf(r.heading), sideV = _v3.set(nose.z, 0, -nose.x);
+  if (r.boost > 0) for (const sx of [0.36, -0.36]) {
+    const bx = r.pos.x - nose.x * 2.3 + sideV.x * sx, bz = r.pos.z - nose.z * 2.3 + sideV.z * sx;
+    spawn(bx, r.wy + 0.7, bz, -nose.x * 6 + rnd(1), rnd(1), -nose.z * 6 + rnd(1), Math.random() < 0.5 ? 0xff7a00 : 0xffd23f, 0.3, 0.22, 1.5);
   }
   if (r.drift && Math.random() < 0.8) {
     const col = r.driftCharge > 1.6 ? 0xff4fd8 : r.driftCharge > 0.8 ? 0xffa500 : 0x9ad7ff;
-    for (const sx of [1.2, -1.2]) spawn(r.pos.x - fwd.x * 1.2 + sideV.x * sx, 0.2, r.pos.z - fwd.z * 1.2 + sideV.z * sx, rnd(3), 2 + Math.random() * 2, rnd(3), col, 0.12, 0.3, 0, 12);
+    for (const sx of [1.2, -1.2]) spawn(r.pos.x - nose.x * 1.2 + sideV.x * sx, r.wy + 0.2, r.pos.z - nose.z * 1.2 + sideV.z * sx, rnd(3), 2 + Math.random() * 2, rnd(3), col, 0.12, 0.3, 0, 12);
+  }
+  r.skidT -= dt;
+  if (!r.air && r.skidT <= 0 && Math.abs(r.speed) > 10 && (r.drift || (inp.throttle < -0.5 && r.speed > 20) || (onIce && Math.abs(angDiff(r.heading, r.moveH)) > 0.15))) {
+    r.skidT = 0.03;
+    for (const sx of [1.2, -1.2]) addSkid(r.pos.x - nose.x * 1.1 + sideV.x * sx, r.wy + 0.04, r.pos.z - nose.z * 1.1 + sideV.z * sx, r.moveH);
   }
   if (r.scrape && Math.abs(r.speed) > 8) {
     const sx = r.scrape * 1.1;
-    spawn(r.pos.x + s.side.x * sx, 0.5, r.pos.z + s.side.z * sx, rnd(4), 3, rnd(4), 0xffe066, 0.1, 0.3, 0, 15);
+    spawn(r.pos.x + s.side.x * sx, r.wy + 0.5, r.pos.z + s.side.z * sx, rnd(4), 3, rnd(4), 0xffe066, 0.1, 0.3, 0, 15);
   }
 }
 
@@ -180,6 +236,7 @@ export function kartCollisions() {
   const racers = game.racers;
   for (let a = 0; a < racers.length; a++) for (let b = a + 1; b < racers.length; b++) {
     const A = racers[a], B = racers[b];
+    if (Math.abs(A.wy - B.wy) > 2.5) continue;
     const dx = A.pos.x - B.pos.x, dz = A.pos.z - B.pos.z, d = Math.hypot(dx, dz);
     if (d < 2.6 && d > 0.001) {
       const push = (2.6 - d) / 2, nx = dx / d, nz = dz / d;
@@ -189,8 +246,9 @@ export function kartCollisions() {
   }
 }
 
-// put a racer back on the track centre line, facing forward
+// put a racer back on the track centre line, facing forward (skips gaps)
 export function respawn(r) {
-  const s = S[r.idx];
-  r.pos.copy(s.p); r.heading = s.h; r.speed = 0; r.drift = 0; r.spin = 0;
+  const i = solidFrom(r.idx), s = S[i];
+  r.pos.copy(s.p); r.pos.y = 0; r.idx = i; r.heading = r.moveH = s.h;
+  r.speed = 0; r.drift = 0; r.spin = 0; r.wy = s.p.y; r.vy = 0; r.air = false;
 }

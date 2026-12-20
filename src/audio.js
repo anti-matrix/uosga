@@ -40,5 +40,52 @@ export function updateAudio() {
   if (!actx) return;
   const t = actx.currentTime, player = game.player;
   engOsc.frequency.setTargetAtTime(50 + Math.abs(player.speed) * 3 + (player.boost > 0 ? 35 : 0), t, 0.05);
-  engGain.gain.setTargetAtTime(muted || game.paused ? 0 : 0.035, t, 0.1);
+  engGain.gain.setTargetAtTime(muted || game.paused || game.state === 'menu' ? 0 : 0.035, t, 0.1);
 }
+
+// ---------- music stings and effects (all synthesized) ----------
+const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);   // MIDI note number -> Hz
+function tone(freq, start, dur, type = 'square', vol = 0.05, slideTo = 0) {
+  const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + start;
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+// crowd: band-passed noise with a slow swell and a fast flutter
+export function cheer(dur = 3, vol = 0.18) {
+  if (!actx || muted) return;
+  const len = actx.sampleRate * dur | 0, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) { const t = i / actx.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.min(1, t * 3) * Math.max(0, 1 - t / dur) * (0.7 + 0.3 * Math.sin(t * 37) * Math.sin(t * 11)); }
+  const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 0.6; g.gain.value = vol;
+  src.connect(f).connect(g).connect(actx.destination); src.start();
+}
+// 1st place: rising arpeggio and a held major chord
+export function fanfare() {
+  if (!actx || muted) return;
+  const mel = [[72, 0, 0.14], [76, 0.14, 0.14], [79, 0.28, 0.14], [84, 0.42, 0.32], [79, 0.78, 0.14], [84, 0.92, 0.9]];
+  for (const [n, s, d] of mel) { tone(NOTE(n), s, d, 'square', 0.05); tone(NOTE(n - 12), s, d, 'triangle', 0.06); }
+  for (const n of [60, 64, 67]) tone(NOTE(n), 0.92, 1.0, 'triangle', 0.04);
+  for (let k = 0; k < 4; k++) tone(NOTE(36 + [0, 7, 5, 0][k]), k * 0.23, 0.2, 'sawtooth', 0.03);
+  cheer(3.2, 0.2);
+}
+// 2nd/3rd: shorter, happy
+export function podiumJingle() {
+  if (!actx || muted) return;
+  for (const [n, s, d] of [[67, 0, 0.15], [72, 0.15, 0.15], [76, 0.3, 0.5]]) { tone(NOTE(n), s, d, 'square', 0.045); tone(NOTE(n - 12), s, d, 'triangle', 0.05); }
+  cheer(2, 0.1);
+}
+// 4th: sad descending trombone
+export function loseJingle() {
+  if (!actx || muted) return;
+  [[67, 0], [66, 0.32], [65, 0.64]].forEach(([n, s]) => tone(NOTE(n), s, 0.3, 'sawtooth', 0.035));
+  tone(NOTE(64), 0.96, 0.9, 'sawtooth', 0.035, NOTE(60));
+}
+export function warpSound() { if (!actx || muted) return; tone(300, 0, 0.35, 'sine', 0.08, 1800); tone(600, 0.05, 0.3, 'triangle', 0.03, 2400); }
+export function landSound(v) { if (!actx || muted) return; noiseBurst(0.25, Math.min(0.35, v * 0.02), 300); }
+export function bumpSound() { if (!actx || muted) return; noiseBurst(0.15, 0.25, 400); tone(90, 0, 0.12, 'sine', 0.08); }
+export function slipSound() { if (!actx || muted) return; tone(700, 0, 0.4, 'sine', 0.05, 200); }
+export function fallSound() { if (!actx || muted) return; tone(900, 0, 0.9, 'sine', 0.05, 150); }
+export function jumpSound() { if (!actx || muted) return; tone(220, 0, 0.3, 'square', 0.04, 660); }
