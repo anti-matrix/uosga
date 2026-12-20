@@ -4,6 +4,7 @@ import { game } from './game.js';
 let actx = null, engOsc, engGain, muted = false;
 export const isMuted = () => muted;
 export function toggleMute() { muted = !muted; }
+export function setMuted(m) { muted = m; }
 
 export function audioInit() {
   if (actx) return;
@@ -39,5 +40,5 @@ export function updateAudio() {
   if (!actx) return;
   const t = actx.currentTime, player = game.player;
   engOsc.frequency.setTargetAtTime(50 + Math.abs(player.speed) * 3 + (player.boost > 0 ? 35 : 0), t, 0.05);
-  engGain.gain.setTargetAtTime(muted ? 0 : 0.035, t, 0.1);
+  engGain.gain.setTargetAtTime(muted || game.paused ? 0 : 0.035, t, 0.1);
 }

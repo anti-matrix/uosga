@@ -7,7 +7,7 @@ import { angDiff, dirOf, clamp, rnd, canvasTex } from './utils.js';
 import { S, placeOnTrack, nearestIdx } from './track.js';
 import { spawn } from './particles.js';
 import { blip, boom, whoosh } from './audio.js';
-import { game } from './game.js';
+import { game, events } from './game.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
@@ -50,7 +50,7 @@ export function useItem(r) {
   if (!r.item || r.rolling > 0 || game.state !== 'race') return;
   const it = r.item; r.item = null;
   if (it === 'missile') fireMissile(r);
-  else if (it === 'nitro') { r.boost = Math.max(r.boost, 2.2); r.speed += 10; if (r === game.player) whoosh(); }
+  else if (it === 'nitro') { r.boost = Math.max(r.boost, 2.2); r.speed += 10; if (r === game.player) whoosh(); events.emit('nitro', r); }
   else dropMine(r);
 }
 
@@ -165,6 +165,7 @@ export function hitRacer(r) {
   if (r.spin > 0 || r.hitCd > 0) return;
   r.spin = 1.3; r.hitCd = 2; r.speed *= 0.25; r.vy = 7; r.drift = 0; r.boost = 0;
   if (r === game.player) game.shake = 0.6;
+  events.emit('hit', r);
 }
 export function explode(p) {
   spawn(p.x, 1, p.z, 0, 0, 0, 0xfff2a8, 1.6, 0.3, 3);
@@ -173,4 +174,13 @@ export function explode(p) {
   const player = game.player;
   const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
   if (d < 60) { game.shake = Math.max(game.shake, 0.5 * (1 - d / 60)); boom(1 - d / 60); }
+}
+
+// remove missiles and mines, show every item box again (race restart)
+export function resetItems() {
+  for (const M of missiles) scene.remove(M.m);
+  missiles.length = 0;
+  for (const m of mines) scene.remove(m.g);
+  mines.length = 0;
+  for (const b of itemBoxes) { b.respawn = 0; b.m.visible = true; }
 }

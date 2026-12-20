@@ -11,6 +11,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 export function initCamera() {
   const player = game.player, f = dirOf(player.heading);
   camPos.copy(player.pos).addScaledVector(f, -9).setY(4.2);
+  camera.fov = 70; camera.updateProjectionMatrix();
 }
 
 export function updateCamera(dt) {

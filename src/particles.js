@@ -21,3 +21,8 @@ export function updateParts(dt) {
     p.m.material.opacity = k; p.m.scale.setScalar(p.size * (1 + (1 - k) * p.grow));
   }
 }
+
+export function clearParts() {
+  for (const p of parts) { scene.remove(p.m); partPool.push(p.m); }
+  parts.length = 0;
+}

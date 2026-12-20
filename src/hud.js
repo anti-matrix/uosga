@@ -9,6 +9,12 @@ export const ordinal = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
 export const fmtTime = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 let msgTimer = 0;
 export function showMsg(html, dur) { $('center').innerHTML = html; msgTimer = dur; }
+// short message at the top (controller connected, settings saved...); independent of the game clock
+let toastTimer = 0;
+export function toast(text, secs = 2.5) {
+  const el = $('toast'); el.textContent = text; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), secs * 1000);
+}
 export function updateMsg(dt) {
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('center').innerHTML = ''; }
 }

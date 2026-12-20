@@ -1,42 +1,103 @@
 // ================= INPUT =================
-// Keyboard and gamepad.
-import { game } from './game.js';
-import { respawn } from './racer.js';
-import { audioInit, toggleMute } from './audio.js';
+// One abstraction for every device. Each device (the keyboard, each gamepad) produces a
+// "frame" every tick:
+//   { gas 0..1, brake 0..1, steer -1..1 (+1 = left), drift, use, pause, start, reset, mute,
+//     up, down, left, right, ok, back }
+// A *slot* is one player: a list of devices whose frames are merged and written into that
+// player's racer input object { throttle, steer, drift, use }. Game logic only ever sees the
+// input object, never the device.
+//
+// Today there is one slot (keyboard + any gamepad). For split-screen, add a slot per player
+// with one device each, e.g.  slots.push({ devices: ['pad:0'] })  and call applySlot(1, racer2.input).
+import { readPad, padActive } from './gamepad.js';
+import { audioInit } from './audio.js';
 
-const keys = {};
-let usePressed = false, padUsePrev = false;
+// ---------- keyboard device ----------
+const keys = {}, hits = {};   // hits: pressed since the last poll, so a tap shorter than a frame still counts
 addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-  if (!keys[e.code] && (e.code === 'KeyE' || e.code === 'KeyK')) usePressed = true;
-  if (e.code === 'KeyR' && !keys.KeyR) respawn(game.player);
-  if (e.code === 'KeyM' && !keys.KeyM) toggleMute();
-  if (e.code === 'Enter' && game.player.finished) location.reload();
+  if (!keys[e.code]) hits[e.code] = true;
   keys[e.code] = true; audioInit();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
-// returns true once per "use item" press since the last call
-export function consumeUse() { const u = usePressed; usePressed = false; return u; }
+function readKeyboard() {
+  const K = c => !!(keys[c] || hits[c]);
+  const f = {
+    gas: (K('KeyW') || K('ArrowUp')) ? 1 : 0,
+    brake: (K('KeyS') || K('ArrowDown')) ? 1 : 0,
+    steer: ((K('KeyA') || K('ArrowLeft')) ? 1 : 0) - ((K('KeyD') || K('ArrowRight')) ? 1 : 0),
+    drift: K('Space') || K('ShiftLeft') || K('ShiftRight'),
+    use: K('KeyE') || K('KeyK'),
+    pause: K('Escape') || K('KeyP'), start: K('Enter'),
+    reset: K('KeyR'), mute: K('KeyM'),
+    up: K('ArrowUp') || K('KeyW'), down: K('ArrowDown') || K('KeyS'),
+    left: K('ArrowLeft') || K('KeyA'), right: K('ArrowRight') || K('KeyD'),
+    ok: K('Enter') || K('Space'), back: K('Escape') || K('Backspace'),
+    skip: K('Backspace'),   // remap screen only
+  };
+  for (const k in hits) delete hits[k];
+  return f;
+}
 
-export function readPlayerInput() {
-  const k = keys, player = game.player;
-  let throttle = (k.KeyW || k.ArrowUp) ? 1 : (k.KeyS || k.ArrowDown) ? -1 : 0;
-  let steer = ((k.KeyA || k.ArrowLeft) ? 1 : 0) - ((k.KeyD || k.ArrowRight) ? 1 : 0);
-  let drift = !!(k.Space || k.ShiftLeft || k.ShiftRight);
-  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
-  if (gp) {
-    const B = i => gp.buttons[i] && gp.buttons[i].pressed;
-    const ax = gp.axes[0] || 0;
-    if (Math.abs(ax) > 0.15) steer = -ax;
-    if (B(14)) steer = 1; if (B(15)) steer = -1;
-    if (B(0) || B(7)) throttle = 1; else if (B(1) || B(6)) throttle = -1;
-    if (B(5) || B(4)) drift = true;
-    const use = B(2) || B(3);
-    if (use && !padUsePrev) usePressed = true;
-    padUsePrev = use;
-    if (B(9) && player.finished) location.reload();
+// ---------- device registry ----------
+// frames[id] / prev[id]: current and previous frame of each device ('keyboard', 'pad:0', ...)
+const frames = {}, prev = {};
+let activePad = -1;            // index of the gamepad used most recently (rumble, disconnect pause)
+export const getActivePadIndex = () => activePad;
+export function getActivePad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  return (activePad >= 0 && pads[activePad]) || null;
+}
+export const connectedPads = () => (navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []);
+
+export const slots = [{ devices: ['keyboard', 'pad:any'] }];
+
+// read every device once per tick, call before anything asks for input
+export function pollInput() {
+  for (const id in frames) prev[id] = frames[id];
+  frames.keyboard = readKeyboard();
+  const seen = new Set(['keyboard']);
+  for (const gp of connectedPads()) {
+    const id = 'pad:' + gp.index;
+    frames[id] = readPad(gp); seen.add(id);
+    if (!frames['pad:' + activePad] || padActive(gp)) activePad = gp.index;
   }
-  Object.assign(player.input, { throttle, steer, drift });
+  // a vanished pad keeps activePad until another pad is used, so the disconnect handler can tell
+  // whether the active controller was the one unplugged
+  for (const id in frames) if (!seen.has(id)) { delete frames[id]; delete prev[id]; }
+}
+
+const matches = (spec, id) => spec === id || (spec === 'pad:any' && id.startsWith('pad:'));
+const deviceIds = filter => Object.keys(frames).filter(id => !filter || (Array.isArray(filter) ? filter : [filter]).some(s => matches(s, id)));
+
+// action went from released to pressed this tick on any device (optionally only some devices)
+export function pressed(action, filter) {
+  return deviceIds(filter).some(id => frames[id][action] && !(prev[id] && prev[id][action]));
+}
+
+// merge a slot's devices and write the result into a racer input object
+export function applySlot(i, inp) {
+  const ids = deviceIds(slots[i].devices);
+  let gas = 0, brake = 0, steer = 0, drift = false;
+  for (const id of ids) {
+    const f = frames[id];
+    gas = Math.max(gas, f.gas); brake = Math.max(brake, f.brake);
+    if (Math.abs(f.steer) > Math.abs(steer)) steer = f.steer;
+    drift = drift || f.drift;
+  }
+  inp.throttle = gas > 0 ? gas : -brake;   // gas wins over brake, as before
+  inp.steer = steer;
+  inp.drift = drift;
+  inp.use = pressed('use', slots[i].devices);
+}
+
+// the gamepad that belongs to a slot (for rumble): a fixed pad, or the active one for 'pad:any'
+export function padForSlot(i) {
+  const spec = slots[i] && slots[i].devices.find(s => s.startsWith('pad:'));
+  if (!spec) return null;
+  if (spec === 'pad:any') return getActivePad();
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  return pads[+spec.slice(4)] || null;
 }
