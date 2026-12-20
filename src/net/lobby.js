@@ -10,7 +10,7 @@ import { toast } from '../hud.js';
 import { blip } from '../audio.js';
 import { session, ui, me, freeKarts } from './session.js';
 import { hostRoom, allReady, closeHost } from './host.js';
-import { joinRoom, reasonText } from './client.js';
+import { joinRoom, cancelJoin, reasonText } from './client.js';
 import { CODE_ALPHABET, CODE_LEN, NAME_CHARS, NAME_MAX, cleanCode, cleanName } from './protocol.js';
 import { initDebug } from './debug.js';
 import { initRace } from './race.js';
@@ -76,7 +76,7 @@ function startJoining(code) {
   code = cleanCode(code);
   needName(async () => {
     let cancelled = false;
-    wait = { text: `Joining room <b>${code}</b>…`, cancel: () => { cancelled = true; if (session.api) session.api.leave(); show('online', 1); } };
+    wait = { text: `Joining room <b>${code}</b>…`, cancel: () => { cancelled = true; cancelJoin(); if (session.api) session.api.leave(); show('online', 1); } };
     show('netwait');
     try { await joinRoom(code); if (cancelled) session.api.leave(); else show('lobby', 1); }
     catch (e) {

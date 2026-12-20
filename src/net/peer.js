@@ -4,7 +4,8 @@
 // single-player never downloads it.
 // Every link between two peers has two data connections: 'ev' (reliable, ordered: lobby, items,
 // hits, start, results) and 'st' (PeerJS "unreliable" = unordered, for kart state 20 times a second).
-import { ICE_SERVERS } from '../config.js';
+import { ICE_SERVERS, TURN_API } from '../config.js';
+import { log, noteTurn } from './netlog.js';
 
 let PeerCls = null;
 async function lib() {
@@ -19,12 +20,38 @@ export function tickStats() {
   if (s >= 1) { stats.inPs = Math.round(stats.inN / s); stats.outPs = Math.round(stats.outN / s); stats.inN = stats.outN = 0; stats._t = now; }
 }
 
+// ICE servers for this session: STUN, plus a TURN relay when the site's /api/turn function hands out
+// short-lived credentials (or VITE_TURN_* is set at build time). WebRTC still tries direct paths
+// first: the relay only carries traffic when two players cannot reach each other directly.
+let iceCache = null;                       // { servers, turn, exp }
+const hasTurn = list => list.some(x => [].concat(x.urls).some(u => /^turns?:/.test(u)));
+async function iceServers() {
+  if (iceCache && iceCache.exp > Date.now()) return iceCache;
+  if (hasTurn(ICE_SERVERS) || !TURN_API) return (iceCache = { servers: ICE_SERVERS, turn: hasTurn(ICE_SERVERS), exp: Infinity, why: 'build settings' });
+  let why = '';
+  try {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch(TURN_API, { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(timer);
+    const json = /json/.test(r.headers.get('content-type') || '');
+    const j = r.ok && json ? await r.json() : null;
+    if (j && Array.isArray(j.iceServers) && hasTurn(j.iceServers)) {
+      const ttl = Math.max(60, +j.ttl || 3600);
+      return (iceCache = { servers: [ICE_SERVERS[0], ...j.iceServers], turn: true, exp: Date.now() + ttl * 800, why: 'relay server' });
+    }
+    why = !json ? 'this site has no relay service' : r.ok ? 'no relay in the answer' : r.status === 404 ? 'relay service not set up' : `relay service answered ${r.status}`;
+  } catch (e) { why = e.name === 'AbortError' ? 'relay service timed out' : 'relay service unreachable'; }
+  return (iceCache = { servers: ICE_SERVERS, turn: false, exp: Date.now() + 60000, why });
+}
+
 // open a peer with this id (host) or a random one (id = null, client). Rejects with the PeerJS
 // error (err.type: 'unavailable-id', 'network', 'server-error', 'browser-incompatible'...).
 export async function openPeer(id) {
-  const Peer = await lib();
+  const [Peer, ice] = await Promise.all([lib(), iceServers()]);
+  noteTurn(ice.turn);
+  log('turn', ice.turn ? `relay available (${ice.why}): players who can't connect directly go through it` : `no relay: ${ice.why}. Direct connections only`);
   return new Promise((resolve, reject) => {
-    const opts = { debug: 0, config: { iceServers: ICE_SERVERS } };
+    const opts = { debug: 0, config: { iceServers: ice.servers } };
     const peer = id ? new Peer(id, opts) : new Peer(opts);
     const fail = e => { peer.off('open', ok); try { peer.destroy(); } catch (_) { /* ignore */ } reject(e); };
     const ok = () => { peer.off('error', fail); resolve(peer); };

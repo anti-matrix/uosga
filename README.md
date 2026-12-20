@@ -75,15 +75,18 @@ Good to know:
 - There is no game server. Players connect directly to the host's browser (WebRTC, peer to peer). The free public PeerJS server is only used to find the host from the room code.
 - Online races don't pause. Esc / Start opens a small menu while the race keeps going.
 - If a player leaves mid-race, an AI kart takes over their kart. If the host leaves, the room closes for everyone.
-- **Some networks can't connect directly** (many mobile networks, some home routers and office firewalls). Those players need a **TURN server**, which relays the traffic. Set one with these environment variables when building or deploying, for example in the Vercel project settings:
+- **Some networks can't connect directly** (strict routers, mobile networks, firewalls such as those in antivirus suites). Those players need a **TURN server**, which relays the traffic. Players who can connect directly never use it.
+  The site's Vercel function `api/turn.js` hands out short-lived credentials for [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/) (1,000 GB a month free at the time of writing), so the secret never reaches the browser. To turn it on:
+  1. In the Cloudflare dashboard, open **Realtime → TURN** and create a TURN key. Copy its **id** and its **API token** (the token is shown only once).
+  2. Add them to the Vercel project, then deploy again:
 
-  ```
-  VITE_TURN_URL=turn:turn.example.com:3478   # several URLs: separate them with commas
-  VITE_TURN_USER=username
-  VITE_TURN_PASS=password
-  ```
+     ```
+     npx vercel env add CF_TURN_KEY_ID production
+     npx vercel env add CF_TURN_KEY_SECRET production
+     ```
 
-- **If someone can't connect**, both players should pick **Online → Copy connection report** and share what it copies. It records how the connection went (network paths tried, NAT type, errors), never IP addresses, and stays in the browser until you copy it. The host's lobby also warns when the host's own network is likely to block other players; in that case, let someone else host.
+  Without them the game works as before (direct connections only). Another TURN server can be set at build time instead with `VITE_TURN_URL` (several URLs separated by commas), `VITE_TURN_USER` and `VITE_TURN_PASS`, but those values end up readable in the game's code.
+- **If someone can't connect**, both players should pick **Online → Copy connection report** and share what it copies. It records how the connection went (signalling, network paths tried, which direction packets got lost, NAT type, relay, errors, the game's build), never IP addresses, and stays in the browser until you copy it. The host's lobby also warns when the host's own network is likely to block other players; in that case, let someone else host.
 - For testing on one computer, open two tabs and add `?netdebug` to the address for a network overlay (ping, packets, clock offset). `?netdebug&lag=150&loss=5` adds 150 ms to the round trip and drops 5% of kart-state packets.
 
 ---

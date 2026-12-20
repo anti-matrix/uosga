@@ -8,10 +8,11 @@ import { openPeer, send, onData } from './peer.js';
 import { PROTO, newCode, cleanName, validFromClient, limiter } from './protocol.js';
 import { session, ui, resetSession, freeKarts, roomFull } from './session.js';
 import { clock } from './clock.js';
-import { beginLog, log, logNat, watchIce, iceSummary } from './netlog.js';
+import { beginLog, log, logNat, noteCode, watchIce, iceDetail } from './netlog.js';
 
 export const links = new Map();   // peer id -> { id, ev, st, player, lim, stLim }
 let lobbyTimer = 0;
+let hostLog = log;                         // log function of the current room's session
 // race handlers added by the race module (phase 2): message type -> fn(link, msg)
 export const raceHandlers = {};
 export const hostHooks = { onLeave: null };
@@ -20,19 +21,24 @@ export const displayName = () => cleanName(settings.name) || 'Host';
 
 export async function hostRoom() {
   resetSession('host'); clock.reset();
+  const H = hostLog = beginLog('host', '----'); logNat(H);
   let peer = null, code = '';
   for (let k = 0; k < 6 && !peer; k++) {
     code = newCode();
     try { peer = await openPeer(NET.peerPrefix + code); }
-    catch (e) { if (e.type !== 'unavailable-id' || k === 5) { beginLog('host', '----'); log('signal', `PeerJS server failed: ${e.type || e.message}`); throw e; } }   // code taken: pick another
+    catch (e) {
+      if (e.type !== 'unavailable-id' || k === 5) { H('signal', `PeerJS server failed: ${e.type || e.message}`); throw e; }
+      H('signal', `code ${code} taken, trying another`);
+    }
   }
-  beginLog('host', code); logNat();
-  log('signal', 'room registered on the PeerJS server');
+  noteCode(code);
+  H('signal', `room ${code} registered on the PeerJS server`);
   Object.assign(session, { peer, code, myId: 'host', api: hostApi });
   session.players = [{ id: 'host', name: displayName(), kart: 5, ready: true, ping: 0, host: true }];
   peer.on('connection', onConnection);
-  peer.on('disconnected', () => { log('signal', 'lost the PeerJS server, reconnecting'); if (!peer.destroyed) try { peer.reconnect(); } catch (_) { /* retried by PeerJS */ } });
-  peer.on('error', e => log('peer-error', e.type));
+  peer.on('open', () => H('signal', 'back on the PeerJS server'));          // after a reconnect
+  peer.on('disconnected', () => { H('signal', 'lost the PeerJS server (new players cannot find the room), reconnecting'); if (!peer.destroyed) try { peer.reconnect(); } catch (_) { /* retried by PeerJS */ } });
+  peer.on('error', e => H('peer-error', e.type));
   lobbyTimer = setInterval(() => { if (!session.running) broadcastLobby(); }, 2000);   // ping updates
   broadcastLobby();
 }
@@ -45,11 +51,14 @@ function joinFailed() {
   failToastT = performance.now();
 }
 function onConnection(conn) {
+  const H = hostLog;
   const ch = conn.metadata && conn.metadata.ch;
   const who = () => { const L = links.get(conn.peer); return L && L.player ? L.player.name : shortId(conn.peer); };
-  log('incoming', `${ch} from ${shortId(conn.peer)}`);
-  watchIce(conn, `${shortId(conn.peer)}/${ch}`, { onFail: () => { const L = links.get(conn.peer); if (!L || !L.player) joinFailed(); } });
-  conn.on('open', () => log('conn', `${who()}/${ch} open`));
+  H('incoming', `${ch} from ${shortId(conn.peer)}`);
+  watchIce(conn, `${shortId(conn.peer)}/${ch}`, { log: H, onFail: () => { const L = links.get(conn.peer); if (!L || !L.player) joinFailed(); } });
+  conn.on('open', () => H('conn', `${who()}/${ch} open`));
+  let closed = false;
+  conn.on('close', () => { if (!closed) { closed = true; H('conn', `${who()}/${ch} closed`); } });
   if (ch === 'st') {                                  // second (state) channel of a known client
     const L = links.get(conn.peer);
     if (!L) { conn.close(); return; }
@@ -67,14 +76,16 @@ function onConnection(conn) {
   conn.on('error', () => dropLink(L));
   setTimeout(() => {                                   // never said hello: usually the connection never opened
     if (L.player || links.get(L.id) !== L) return;
-    log('join', `${shortId(L.id)} gave up after 15 s: ${conn.open ? 'connected but no hello' : iceSummary(conn)}`);
     if (!conn.open) joinFailed();
-    dropLink(L, true);
+    (conn.open ? Promise.resolve('connected but no hello') : iceDetail(conn)).then(d => {
+      H('join', `${shortId(L.id)} gave up after 15 s: ${d}`);
+      if (links.get(L.id) === L && !L.player) dropLink(L, true);
+    });
   }, 15000);
 }
 
 function reject(L, reason) {
-  log('reject', `${shortId(L.id)}: ${reason}`);
+  hostLog('reject', `${shortId(L.id)}: ${reason}`);
   send(L.ev, { t: 'reject', reason });
   setTimeout(() => dropLink(L, true), 500);
 }
@@ -91,7 +102,7 @@ function onEvent(L, m) {
     session.players.push(L.player);
     send(L.ev, { t: 'welcome', id: L.id, kart: L.player.kart, v: PROTO });
     ui.toast(`${name} joined`);
-    log('join', `${name} (${shortId(L.id)}) joined`);
+    hostLog('join', `${name} (${shortId(L.id)}) joined`);
     broadcastLobby();
     return;
   }
@@ -108,7 +119,7 @@ function onEvent(L, m) {
 
 export function dropLink(L, quiet = false) {
   if (links.get(L.id) !== L) return;
-  log('drop', `${L.player ? L.player.name : shortId(L.id) + ' (never said hello)'}`);
+  hostLog('drop', `${L.player ? L.player.name : shortId(L.id) + ' (never said hello)'}`);
   links.delete(L.id);
   try { L.ev.close(); } catch (_) { /* already closed */ }
   try { if (L.st) L.st.close(); } catch (_) { /* already closed */ }
@@ -145,7 +156,7 @@ export const hostApi = {
 };
 
 export function closeHost() {
-  log('session', 'room closed');
+  hostLog('session', 'room closed');
   clearInterval(lobbyTimer);
   broadcast({ t: 'bye' });
   const peer = session.peer;

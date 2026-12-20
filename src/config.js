@@ -56,10 +56,12 @@ export const PLAYER_KART = 5, PLAYER_MAX = 44;   // human karts always use PLAYE
 // ---- online (src/net) ----
 // proto: bump when the network protocol changes; peers with another version are refused.
 export const NET = { proto: 1, maxRacers: 8, sendHz: 20, interpMs: 100, peerPrefix: 'uosga-' };
-// WebRTC ICE servers: Google's public STUN, plus an optional TURN server from Vite env vars
-// (VITE_TURN_URL may list several URLs separated by commas). Some home and mobile networks
-// (symmetric NAT, strict firewalls) can only connect through TURN.
+// WebRTC ICE servers: Google's public STUN, plus an optional fixed TURN server from Vite env vars
+// (VITE_TURN_URL may list several URLs separated by commas; these end up readable in the bundle).
+// Without them the game asks TURN_API (the Vercel function api/turn.js) for short-lived TURN
+// credentials. Some networks (symmetric NAT, strict firewalls) can only connect through TURN.
 const ENV = import.meta.env || {};
+export const TURN_API = ENV.VITE_TURN_API === 'off' ? '' : ENV.VITE_TURN_API || '/api/turn';
 export const ICE_SERVERS = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
   ...(ENV.VITE_TURN_URL ? [{ urls: ENV.VITE_TURN_URL.split(',').map(s => s.trim()), username: ENV.VITE_TURN_USER || '', credential: ENV.VITE_TURN_PASS || '' }] : []),
