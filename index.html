@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UOSGA</title>
+</head>
+<body>
+<div id="hud">
+  <div class="tl"><div>LAP <span id="lap">1/3</span></div><div id="time">0:00.00</div></div>
+  <div id="item"></div>
+  <div id="warn">⚠ MISSILE LOCKED ON YOU</div>
+  <div id="pos">4<sup>th</sup></div>
+  <canvas id="mini" width="300" height="300"></canvas>
+  <div id="bars">BOOST<div class="bar"><div id="boostBar" style="background:#ff8a00"></div></div>DRIFT<div class="bar"><div id="driftBar"></div></div></div>
+  <div id="speed">0 <small>km/h</small></div>
+  <div id="center">Loading…</div>
+  <div id="help">W/↑ accelerate · S/↓ brake · A/D steer · Space hold to drift, release for turbo · E use item · R back to track · M mute · Gamepad: A gas, B brake, RB drift, X item</div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
