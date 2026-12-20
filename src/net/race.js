@@ -11,7 +11,7 @@ import { game, events } from '../game.js';
 import { scene } from '../engine.js';
 import { track } from '../track.js';
 import { canvasTex, seeded } from '../utils.js';
-import { allRacers } from '../racer.js';
+import { allRacers, aiBase } from '../racer.js';
 import { missiles, balls, mines, itemBoxes, makeProjMesh, trailFx, takeBox, setBox, boxStates, useItem, applyHit, hitFx, explode, startSlow, SLOW_SECS } from '../items.js';
 import { registerScreen, show, closeMenu, esc, hexc, podium } from '../menu.js';
 import { toast, ordinal, fmtTime } from '../hud.js';
@@ -20,8 +20,8 @@ import { isMuted, toggleMute, whoosh, seekerSound, cannonSound } from '../audio.
 import { stopConfetti } from '../results.js';
 import { send } from './peer.js';
 import { session, ui, me } from './session.js';
-import { links, broadcast, broadcastLobby, raceHandlers, hostApi, allReady } from './host.js';
-import { sendHost, sendState, clientHandlers, clientHooks } from './client.js';
+import { links, broadcast, broadcastLobby, raceHandlers, hostApi, hostHooks, allReady } from './host.js';
+import { sendHost, sendState, clientHandlers, clientHooks, pingSoon } from './client.js';
 import { clock } from './clock.js';
 import { packRacer, F } from './protocol.js';
 import { pushKart, sampleKart, applyKart, clearInterp, pushProj, sampleProj, dropProj, buffered } from './interp.js';
@@ -38,6 +38,11 @@ export function initRace(h) {
   hooks = h;
   hostApi.onStart = hostStart;
   clientHooks.onEnd = endRace;
+  hostHooks.onLeave = playerLeft;
+  // a client whose tab was hidden asks the host for the full race state when it comes back
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && game.net && game.net.client) { sendHost({ t: 'sync' }); pingSoon(); }
+  });
   registerScreen('netpause', pauseScreen);
   registerScreen('netresults', resultsScreen);
   events.on('finish', r => {
@@ -73,6 +78,18 @@ function beginRace(m) {
   closeMenu();
   hooks.startTrack(m.track, false, { seed: m.seed, laps: m.laps, lvl: m.lvl, grid: m.grid, humans: m.humans, localKart: mine.kart, hostSide: host });
   for (const r of game.racers) if (r.human && r !== game.player) addTag(r);
+}
+
+// host: a client left mid-race. Its kart carries on as an AI kart run by the host.
+function playerLeft(p) {
+  if (!game.net || !game.net.host) return;
+  const r = game.racers.find(o => o.kart === p.kart && o.remote);
+  if (!r) return;
+  r.remote = false; r.human = false;
+  r.maxSpeed = aiBase(r); r.aiTimer = 0; r.rolling = 0; r.hitCd = 0;
+  if (r.tag) { r.mesh.remove(r.tag); r.tag = null; }
+  lastRow.delete(r.kart);
+  broadcast({ t: 'left', k: r.kart, name: p.name });
 }
 
 // back to a quiet state: no projectiles, no name tags, single-player logic
@@ -225,7 +242,12 @@ const CLIENT = {
     events.emit('finish', r, game.racers.filter(o => o.finished).length);
   },
   tolobby: () => { if (session.role === 'client') backToLobby(); },
-  left: m => toast(`${m.name} left`),
+  left(m) {
+    toast(`${m.name} left: an AI kart takes over`);
+    const r = byKart(m.k);
+    if (r.tag) { r.mesh.remove(r.tag); r.tag = null; }
+    r.human = false;
+  },
   snap(m) {
     if (!game.net) return;
     for (const P of [...projs.values()]) removeProj(P);

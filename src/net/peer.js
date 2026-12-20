@@ -35,10 +35,34 @@ export async function openPeer(id) {
 
 export const connect = (peer, id, ch) => peer.connect(id, { reliable: ch === 'ev', serialization: 'json', metadata: { ch } });
 
+// ---------- network conditions simulator (testing on one machine) ----------
+// ?netdebug&lag=150&loss=5 : adds about `lag` ms to the round trip (half on what this tab sends,
+// half on what it receives, ±15 % jitter) and drops `loss` % of kart-state packets ('s' / 'S').
+// Reliable messages are never dropped: a "lost" one arrives a full round trip later instead, and
+// they keep their order, like a real reliable channel.
+const Q = new URLSearchParams(location.search);
+export const SIM = Q.has('netdebug') ? { lag: Math.max(0, Math.min(2000, +Q.get('lag') || 0)), loss: Math.max(0, Math.min(90, +Q.get('loss') || 0)) } : { lag: 0, loss: 0 };
+const simOn = SIM.lag > 0 || SIM.loss > 0;
+const isState = msg => msg && (msg.t === 's' || msg.t === 'S');
+function simDelay(conn, msg, dir, fn) {
+  if (!simOn) return fn();
+  const state = isState(msg), lost = Math.random() * 100 < SIM.loss;
+  if (state && lost) return;                                      // dropped
+  let ms = SIM.lag / 2 * (0.85 + Math.random() * 0.3) + (lost ? SIM.lag : 0);
+  if (!state) {                                                   // reliable: keep the order per connection
+    const key = '_simDue' + dir, due = performance.now() + ms;
+    conn[key] = Math.max(due, conn[key] || 0);
+    ms = conn[key] - performance.now();
+  }
+  setTimeout(fn, ms);
+}
+
 // send one message on a data connection (ignored if it isn't open)
 export function send(conn, msg) {
   if (!conn || !conn.open) return false;
-  try { conn.send(msg); stats.outN++; return true; } catch (e) { return false; }
+  stats.outN++;
+  simDelay(conn, msg, 'out', () => { if (conn.open) try { conn.send(msg); } catch (e) { /* closed meanwhile */ } });
+  return true;
 }
 // listen for messages on a data connection
-export function onData(conn, fn) { conn.on('data', d => { stats.inN++; fn(d); }); }
+export function onData(conn, fn) { conn.on('data', d => { stats.inN++; simDelay(conn, d, 'in', () => fn(d)); }); }
