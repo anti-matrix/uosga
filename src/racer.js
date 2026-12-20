@@ -2,7 +2,8 @@
 // Racer class shared by player and AI: arcade physics with elevation (jumps, landings, falling
 // into gaps), drift, ice, wall collision, portals and lap counting.
 import * as THREE from 'three';
-import { N, ACC, BRAKE, DRAG, TURN, GRAVITY } from './config.js';
+import { N, ACC, BRAKE, DRAG, TURN, GRAVITY, AI_LEVELS } from './config.js';
+import { settings } from './settings.js';
 import { scene } from './engine.js';
 import { angDiff, dirOf, rnd, clamp } from './utils.js';
 import { S, track, nearestIdx, groundAt, samplesFor, latOf, wrap } from './track.js';
@@ -69,10 +70,17 @@ function placeOnGrid() {
 
 // back to the starting grid (restart or new track); AI gets the track's difficulty bonus
 export function resetRacers() {
-  for (const r of game.racers) { r.reset(); if (!r.isPlayer) r.maxSpeed = r.baseMax + (track.def.aiSpeed || 0); }
+  for (const r of game.racers) { r.reset(); if (!r.isPlayer) r.maxSpeed = aiBase(r); }
   placeOnGrid();
 }
-export const aiBase = r => r.baseMax + (track.def.aiSpeed || 0);
+// AI tuning for the current race: arcade mode follows the track's own difficulty, free races use AI_LEVELS
+export function aiProfile() {
+  const L = AI_LEVELS[settings.mode];
+  if (L) return L;
+  const d = track.def;
+  return { speed: d.aiSpeed || 0, bend: 0.35, wander: 1, band: [-4, 5], shortcut: d.aiShortcut || 0, items: [1, 3] };
+}
+export const aiBase = r => r.baseMax + aiProfile().speed;
 
 function onLap(r) {
   const { player, racers } = game;
@@ -97,7 +105,7 @@ export function updateIdx(r) {
 
 // item roulette: after picking up a box the item is revealed after a short roll
 export function tickItemRoll(r, dt) {
-  if (r.rolling > 0) { r.rolling -= dt; if (r.rolling <= 0) { r.item = r.pending; r.itemTimer = 1 + Math.random() * 3; if (r === game.player) blip(780, 0.1); } }
+  if (r.rolling > 0) { r.rolling -= dt; if (r.rolling <= 0) { r.item = r.pending; const [a, b] = r.isPlayer ? [1, 3] : aiProfile().items; r.itemTimer = a + Math.random() * (b - a); if (r === game.player) blip(780, 0.1); } }
 }
 
 // first solid sample at or after i (skips gaps)

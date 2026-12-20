@@ -74,3 +74,4 @@ body.in-menu #hud > :not(#toast){display:none}
 #menuText table.stand td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 #center small.trk{font-size:20px;margin:0 0 8px;opacity:.9}
 @media(prefers-reduced-motion:reduce){#menu.win h1{animation:none}}
+#menuItems .st .off{opacity:.3}

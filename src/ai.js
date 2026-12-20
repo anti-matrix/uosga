@@ -9,7 +9,7 @@ import { angDiff, clamp, rnd } from './utils.js';
 import { S, track, wrap, samplesFor } from './track.js';
 import { itemBoxes, useItem } from './items.js';
 import { dangersAhead, shortcuts } from './obstacles.js';
-import { aiBase } from './racer.js';
+import { aiBase, aiProfile } from './racer.js';
 import { game } from './game.js';
 
 const _v = new THREE.Vector3();
@@ -29,9 +29,9 @@ function avoid(want, intervals) {
 }
 
 export function aiInput(r, dt) {
-  const { player, racers } = game, k = track.k;
+  const { player, racers } = game, k = track.k, P = aiProfile();
   r.aiTimer -= dt;
-  if (r.aiTimer <= 0) { r.aiTimer = 1.5 + Math.random() * 2.5; r.aiLat = rnd(track.W / 2 - 4); }
+  if (r.aiTimer <= 0) { r.aiTimer = 1.5 + Math.random() * 2.5; r.aiLat = rnd((track.W / 2 - 4) * (r.isPlayer ? 1 : P.wander)); }
   let lat = r.aiLat;
   // steer toward item boxes nearby when holding nothing
   if (!r.item && !r.rolling) {
@@ -44,7 +44,7 @@ export function aiInput(r, dt) {
   for (const sc of shortcuts) {
     const ahead = wrap(sc.from - r.idx);
     if (ahead < samplesFor(90) && ahead > 2) {
-      if (r.aiScKey !== sc.from) { r.aiScKey = sc.from; r.aiShortcut = Math.random() < (track.def.aiShortcut || 0); }
+      if (r.aiScKey !== sc.from) { r.aiScKey = sc.from; r.aiShortcut = !r.isPlayer && Math.random() < P.shortcut; }
       if (r.aiShortcut) lat = sc.lat;
     }
   }
@@ -58,14 +58,15 @@ export function aiInput(r, dt) {
   const diff = angDiff(Math.atan2(tgt.x - r.pos.x, tgt.z - r.pos.z), r.heading);
   r.input.steer = clamp(diff * 2.5, -1, 1);
   const bend = Math.abs(angDiff(S[(r.idx + Math.round(40 * k)) % N].h, S[r.idx].h));
-  let cap = r.maxSpeed * (1 - Math.min(0.35, bend * 0.35));
-  if (track.ice[r.idx] || track.ice[wrap(r.idx + samplesFor(25))]) cap = Math.min(cap, r.maxSpeed * (1 - Math.min(0.5, bend * 0.6)));
+  const bf = r.isPlayer ? 0.35 : P.bend;                 // how much this driver slows for bends
+  let cap = r.maxSpeed * (1 - Math.min(bf, bend * bf));
+  if (track.ice[r.idx] || track.ice[wrap(r.idx + samplesFor(25))]) cap = Math.min(cap, r.maxSpeed * (1 - Math.min(0.5, bend * bf * 1.7)));
   if (gapAhead) cap = r.maxSpeed * 1.5;
   r.input.throttle = r.speed < cap ? 1 : (r.speed > cap + 3 ? -1 : 0);
   r.input.drift = false;
   if (!r.isPlayer) {
-    const dp = (player.progress - r.progress) / k;       // light rubber-banding (in original samples)
-    r.maxSpeed = aiBase(r) + clamp(dp / 60, -4, 5);
+    const dp = (player.progress - r.progress) / k;       // rubber-banding (in original samples)
+    r.maxSpeed = aiBase(r) + clamp(dp / 60, P.band[0], P.band[1]);
   }
   if (r.item && r.rolling <= 0) {
     r.itemTimer -= dt;

@@ -12,11 +12,11 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(progress)); 
 export const isUnlocked = i => unlockAll || i < progress.unlocked;
 
 // returns { newBest, newBestLap, unlockedNext }
-export function recordResult(i, place, time, bestLap) {
+export function recordResult(i, place, time, bestLap, canUnlock = true) {
   const id = TRACKS[i].id, out = { newBest: false, newBestLap: false, unlockedNext: false };
   if (!(progress.best[id] <= time)) { progress.best[id] = time; out.newBest = true; }
   if (bestLap && !(progress.bestLap[id] <= bestLap)) { progress.bestLap[id] = bestLap; out.newBestLap = true; }
-  if (place <= 3 && i + 1 < TRACKS.length && progress.unlocked < i + 2) { progress.unlocked = i + 2; out.unlockedNext = true; }
+  if (canUnlock && place <= 3 && i + 1 < TRACKS.length && progress.unlocked < i + 2) { progress.unlocked = i + 2; out.unlockedNext = true; }
   save();
   return out;
 }

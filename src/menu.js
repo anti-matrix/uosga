@@ -8,13 +8,15 @@ import { REMAP_STEPS, startCapture, stopCapture, pollCapture, getLayout, setLayo
 import { rumbleEnabled, toggleRumble, canRumble } from './rumble.js';
 import { isMuted, toggleMute, blip } from './audio.js';
 import { settings, saveSettings } from './settings.js';
+import { MODE_NAME } from './config.js';
+import { stopConfetti } from './results.js';
 import { progress, isUnlocked } from './progress.js';
 import { TRACKS } from './tracks.js';
 import { track } from './track.js';
 import { toast, ordinal, fmtTime } from './hud.js';
 import { $ } from './utils.js';
 
-let screen = null;        // null (closed) | 'title' | 'tracks' | 'main' | 'controls' | 'remap' | 'results'
+let screen = null;        // null (closed) | 'title' | 'modes' | 'tracks' | 'main' | 'controls' | 'remap' | 'results'
 let sel = 0, items = [], backTo = 'main';
 let remap = null;         // { index, id, step, layout }
 let hooks = { restart() {}, startTrack() {}, results: () => ({}) };
@@ -25,7 +27,7 @@ export const menuScreen = () => screen;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const padName = gp => esc(gp.id.replace(/\s*\(.*?\)\s*/g, ' ').trim().slice(0, 48) || 'Gamepad');
-const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+const stars = (n, of = 5) => '★'.repeat(n) + `<span class="off">${'★'.repeat(of - n)}</span>`;
 const hexc = c => '#' + c.toString(16).padStart(6, '0');
 const bar = v => '▮'.repeat(v) + '▯'.repeat(10 - v);
 
@@ -35,7 +37,7 @@ function titleScreen() {
     title: 'UOSGA', cls: 'title',
     text: '<div class="tag">Arcade kart racing · 5 tracks</div>',
     items: [
-      { label: 'Race', run: () => show('tracks', Math.max(0, Math.min(TRACKS.length, progress.unlocked) - 1)) },
+      { label: 'Race', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
       { label: 'Controls & sensitivity', run: () => { backTo = 'title'; show('controls'); } },
       { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('title', sel); } },
       { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('title', sel); } },
@@ -43,13 +45,32 @@ function titleScreen() {
   };
 }
 
+const isArcade = () => settings.mode === 'arcade';
+const trackOpen = i => !isArcade() || isUnlocked(i);
+const firstTrack = () => (isArcade() ? Math.max(0, Math.min(TRACKS.length, progress.unlocked) - 1) : 0);
+
+function modesScreen() {
+  const pick = m => () => { settings.mode = m; saveSettings(); show('tracks', game.state === 'menu' ? firstTrack() : track.index); };
+  return {
+    title: 'Choose a mode',
+    text: '<b>Arcade</b>: the tracks are levels, each with faster rivals. Finish in the top 3 to unlock the next one.<br><b>Free race</b>: any track, with the rivals at the difficulty you pick.',
+    items: [
+      { html: '<span class="nm">Arcade</span><span class="bt">levels</span>', run: pick('arcade') },
+      { html: `<span class="nm">Free race · Easy</span><span class="st">${stars(1, 3)}</span>`, run: pick('easy') },
+      { html: `<span class="nm">Free race · Medium</span><span class="st">${stars(2, 3)}</span>`, run: pick('medium') },
+      { html: `<span class="nm">Free race · Hard</span><span class="st">${stars(3, 3)}</span>`, run: pick('hard') },
+      { label: 'Back', run: back },
+    ],
+  };
+}
+
 function tracksScreen() {
   return {
-    title: 'Choose a track',
-    text: 'Finish in the top 3 to unlock the next track.',
+    title: `Choose a track · ${MODE_NAME[settings.mode]}`,
+    text: isArcade() ? 'Finish in the top 3 to unlock the next track.' : `Every track is open. Rivals: <b>${MODE_NAME[settings.mode]}</b>.`,
     items: [
       ...TRACKS.map((t, i) => {
-        const open = isUnlocked(i), best = progress.best[t.id];
+        const open = trackOpen(i), best = progress.best[t.id];
         return {
           html: open
             ? `<span class="num">${i + 1}</span><span class="nm">${esc(t.name)}</span><span class="st">${stars(t.difficulty)}</span><span class="bt">${best ? fmtTime(best) : '—'}</span>`
@@ -58,18 +79,18 @@ function tracksScreen() {
           locked: !open,
         };
       }),
-      { label: 'Back', run: () => (game.state === 'menu' ? show('title', 0) : show('main', 2)) },
+      { label: 'Back', run: back },
     ],
   };
 }
 
 function mainScreen() {
   return {
-    title: 'Paused', text: `<b>${esc(track.def.name)}</b> · lap ${Math.max(1, Math.min(game.player.lap, track.laps))}/${track.laps}`,
+    title: 'Paused', text: `<b>${esc(track.def.name)}</b> · ${MODE_NAME[settings.mode]} · lap ${Math.max(1, Math.min(game.player.lap, track.laps))}/${track.laps}`,
     items: [
       { label: 'Resume', run: closeMenu },
       { label: 'Restart', run: () => { closeMenu(); hooks.restart(); } },
-      { label: 'Change track', run: () => show('tracks', track.index) },
+      { label: 'Change track or mode', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
       { label: 'Controls & sensitivity', run: () => { backTo = 'main'; show('controls'); } },
       { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('main', sel); } },
       { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('main', sel); } },
@@ -142,11 +163,11 @@ function resultsScreen() {
     R.lapRecord ? '<span class="badge">BEST LAP RECORD</span>' : '',
     R.unlockedNext ? `<span class="badge unlock">UNLOCKED: ${esc(TRACKS[track.index + 1].name)}</span>` : '',
   ].join('');
-  const hasNext = track.index + 1 < TRACKS.length && isUnlocked(track.index + 1);
+  const hasNext = track.index + 1 < TRACKS.length && trackOpen(track.index + 1);
   return {
     title: head, cls: win ? 'results win' : 'results',
     text: `<div class="podium">${podium(R.standings)}</div>
-      <div class="sub">${esc(track.def.name)} · time <b>${fmtTime(R.time)}</b> · best lap <b>${R.bestLap ? fmtTime(R.bestLap) : '—'}</b></div>
+      <div class="sub">${esc(track.def.name)} · ${MODE_NAME[settings.mode]} · time <b>${fmtTime(R.time)}</b> · best lap <b>${R.bestLap ? fmtTime(R.bestLap) : '—'}</b></div>
       ${notes ? `<div class="notes">${notes}</div>` : ''}
       <table class="stand">${rows}</table>`,
     items: [
@@ -163,8 +184,9 @@ function podium(st) {
 }
 
 // ---------- rendering ----------
-const SCREENS = { title: titleScreen, tracks: tracksScreen, main: mainScreen, controls: controlsScreen, remap: remapScreen, results: resultsScreen };
+const SCREENS = { title: titleScreen, modes: modesScreen, tracks: tracksScreen, main: mainScreen, controls: controlsScreen, remap: remapScreen, results: resultsScreen };
 function show(name, selIndex = 0) {
+  if (name !== 'results') stopConfetti();
   screen = name;
   const def = SCREENS[name]();
   items = def.items;
@@ -205,6 +227,7 @@ export function closeMenu() {
   stopCapture(); remap = null;
   screen = null; game.paused = false;
   $('menu').hidden = true;
+  stopConfetti();
 }
 // redraw the current screen (results update live as other karts finish)
 export function refreshMenu() { if (screen === 'results') { const s = sel; show('results', s); } }
@@ -240,7 +263,8 @@ function updateRemap() {
 function back() {
   if (screen === 'main') closeMenu();
   else if (screen === 'controls') show(backTo, backTo === 'title' ? 1 : 3);
-  else if (screen === 'tracks') show(game.state === 'menu' ? 'title' : 'main', game.state === 'menu' ? 0 : 2);
+  else if (screen === 'tracks') show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode));
+  else if (screen === 'modes') show(game.state === 'menu' ? 'title' : 'main', game.state === 'menu' ? 0 : 2);
   // title and results have no "back"
 }
 

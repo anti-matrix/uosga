@@ -4,7 +4,11 @@ UOSGA (project name `uosga`) is a 3D kart racing prototype in the browser, built
 
 ## Tracks
 
-Five races, played as levels: finish in the top 3 to unlock the next one. Best times are saved in the browser.
+Pick a mode after **Race**:
+- **Arcade**: the five tracks are levels, each with faster rivals. Finish in the top 3 to unlock the next one.
+- **Free race · Easy / Medium / Hard**: any track, with the rivals at the difficulty you pick. Even Easy is tougher than the second Arcade level.
+
+Best times are saved in the browser.
 
 | # | Track | Difficulty | What's there |
 |---|---|---|---|
@@ -15,7 +19,7 @@ Five races, played as levels: finish in the top 3 to unlock the next one. Best t
 | 5 | Star Circuit | ★★★★★ | Floating neon road in space, three gap jumps, jump pads, every hazard, two portals and two shortcuts |
 
 Tips: hold drift through corners for a turbo, hit the boost strip before a gap at full speed, and look for the small orange portals: they are shortcuts.
-Add `?unlockall` to the address to try every track without unlocking them.
+Add `?unlockall` to the address to open every Arcade track without unlocking them.
 
 ## Run
 

@@ -24,3 +24,17 @@ export const RUMBLE = {
   land:   { strong: 0.6,  weak: 0.3,  ms: 140 },  // hard landing after a jump
   warp:   { strong: 0.2,  weak: 0.6,  ms: 300 },  // through a portal
 };
+
+// AI difficulty for free races (arcade mode uses each track's own aiSpeed / aiShortcut instead).
+// Benchmark: Easy is clearly faster than arcade track 2 (Sunset Canyon), which was too easy.
+// speed: added to every AI kart's base top speed (40–41; the player's is 44)
+// bend: how much the AI slows for bends (0.35 = up to 35 % slower) · wander: how far it drifts off
+// the racing line (1 = whole road) · band: rubber-band range [behind the player, ahead of the player]
+// in speed units · shortcut: chance to take a shortcut portal · items: delay before using an item (s)
+export const AI_LEVELS = {
+  easy:   { speed: 6.5,  bend: 0.24, wander: 0.55, band: [-2, 4],   shortcut: 0.25, items: [1, 3] },
+  medium: { speed: 8.5,  bend: 0.19, wander: 0.4,  band: [-1.5, 5], shortcut: 0.5,  items: [0.7, 2] },
+  hard:   { speed: 10.5, bend: 0.14, wander: 0.25, band: [-1, 6],   shortcut: 0.85, items: [0.4, 1.2] },
+};
+export const MODES = ['arcade', 'easy', 'medium', 'hard'];
+export const MODE_NAME = { arcade: 'Arcade', easy: 'Easy', medium: 'Medium', hard: 'Hard' };

@@ -20,6 +20,8 @@ import { showMsg, updateMsg, updateHUD, buildMinimap, ordinal, fmtTime } from '.
 import { initCamera, updateCamera, setCameraMode } from './camera.js';
 import { recordResult } from './progress.js';
 import { startConfetti, stopConfetti } from './results.js';
+import { settings } from './settings.js';
+import { MODE_NAME } from './config.js';
 
 createRacers();
 
@@ -40,7 +42,7 @@ function startTrack(i, title = false) {
   for (const l of track.startLights) { l.material.color.set(0x330000); l.material.emissive.set(0x000000); }
   initCamera(); setCameraMode(title ? 'title' : 'chase');
   document.body.classList.toggle('in-menu', title);
-  if (!title) showMsg(`<small class="trk">${def.name}</small>3`, 1); else showMsg('', 0);
+  if (!title) showMsg(`<small class="trk">${def.name} · ${MODE_NAME[settings.mode]}</small>3`, 1); else showMsg('', 0);
 }
 const restartRace = () => startTrack(track.index);
 
@@ -58,7 +60,7 @@ function standings() {
 events.on('finish', (r, place) => {
   if (r !== game.player) { if (result) result.standings = standings(); return; }
   const best = r.lapTimes.length ? Math.min(...r.lapTimes) : 0;
-  const rec = recordResult(track.index, place, r.finishTime, best);
+  const rec = recordResult(track.index, place, r.finishTime, best, settings.mode === 'arcade');
   result = { place, time: r.finishTime, bestLap: best, record: rec.newBest, lapRecord: rec.newBestLap, unlockedNext: rec.unlockedNext, standings: standings() };
   showMsg(`${place === 1 ? 'YOU WIN!' : 'FINISHED ' + ordinal(place) + '!'}<small>${fmtTime(r.finishTime)}</small>`, 2.2);
   if (place === 1) fanfare(); else if (place <= 3) podiumJingle(); else loseJingle();
@@ -92,7 +94,7 @@ function simulate(dt, t) {
     game.countdown -= dt;
     const c = Math.ceil(game.countdown - 0.6);
     if (c < game.lastCount && c > 0) {
-      game.lastCount = c; showMsg(`<small class="trk">${track.def.name}</small>${c}`, 1); blip(440, 0.15);
+      game.lastCount = c; showMsg(`<small class="trk">${track.def.name} · ${MODE_NAME[settings.mode]}</small>${c}`, 1); blip(440, 0.15);
       const l = track.startLights[3 - c]; if (l) { l.material.color.set(0xff2020); l.material.emissive.set(0xff0000); }
     }
     if (game.countdown <= 0.6) {
@@ -144,4 +146,4 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // dev-only hook for automated checks in the browser console
-if (import.meta.env.DEV) window.__uosga = { game, track, TRACKS, startTrack, simulate, closeMenu };
+if (import.meta.env.DEV) window.__uosga = { game, track, TRACKS, settings, startTrack, simulate, closeMenu };
