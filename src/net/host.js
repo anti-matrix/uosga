@@ -109,7 +109,7 @@ export function broadcastLobby() { broadcast(lobbyMsg()); ui.refresh(); }
 
 export const allReady = () => session.players.every(p => p.host || p.ready);
 
-const hostApi = {
+export const hostApi = {
   setKart(k) { const p = session.players[0]; if (freeKarts(p.id).includes(k)) { p.kart = k; broadcastLobby(); } },
   setReady() {},
   setTrack(i) { session.track = (i + TRACKS.length) % TRACKS.length; broadcastLobby(); },

@@ -5,7 +5,7 @@
 // Game logic talks to the rest through events: 'hit' (via hitRacer), 'bump', 'slip', 'warp', 'jump'.
 import * as THREE from 'three';
 import { N } from './config.js';
-import { angDiff, canvasTex } from './utils.js';
+import { angDiff, canvasTex, seeded } from './utils.js';
 import { S, track, at, latOf, wrap, samplesFor, ribbon } from './track.js';
 import { hitRacer } from './items.js';
 import { spawn } from './particles.js';
@@ -15,6 +15,7 @@ export const obstacles = [];
 export const shortcuts = [];   // { from, to, lat, pos, mesh }
 let gates = [];                // animated portal discs
 let simT = 0;
+let rng = Math.random;          // seeded per race in buildFeatures (same hazard looks on every computer)
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
 const _p = new THREE.Vector3();
@@ -58,12 +59,12 @@ function bumper(o) {
     const pylon = new THREE.Mesh(new THREE.CylinderGeometry(size * 0.6, size * 0.8, 3, 8), mat(0x2a1a60, { emissive: 0x5a3aff, emissiveIntensity: 0.5 }));
     pylon.position.y = 1.5; g.add(pylon);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(size * 0.75, 0.15, 6, 20), new THREE.MeshBasicMaterial({ color: 0x2ff0ff })); ring.rotation.x = Math.PI / 2; ring.position.y = 2.6; g.add(ring);
-  } else if (track.def.theme === 'canyon' && Math.random() < 0.5) {
+  } else if (track.def.theme === 'canyon' && rng() < 0.5) {
     const bm = mat(0xb04020, { metalness: 0.3 });
     for (const [x, z, y] of [[-0.7, 0, 0], [0.7, 0, 0], [0, 0, 1.3]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.3, 12), bm); b.position.set(x * size / 2, 0.65 + y, z); b.castShadow = true; g.add(b); }
   } else {
     const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), mat(th.rock, { flatShading: true, roughness: track.def.theme === 'frost' ? 0.2 : 0.9, transparent: track.def.theme === 'frost', opacity: 0.85 }));
-    rock.scale.y = 0.8; rock.position.y = size * 0.5; rock.rotation.set(Math.random(), Math.random() * 6, 0); rock.castShadow = true; g.add(rock);
+    rock.scale.y = 0.8; rock.position.y = size * 0.5; rock.rotation.set(rng(), rng() * 6, 0); rock.castShadow = true; g.add(rock);
   }
   track.group.add(g);
   const R = size + 1.2;
@@ -251,7 +252,8 @@ export function tryWarp(r) {
 }
 
 // ---------- build / update ----------
-export function buildFeatures(def) {
+export function buildFeatures(def, seed = 1) {
+  rng = seeded(seed);
   obstacles.length = 0; shortcuts.length = 0; gates = [];
   const make = { bumper, oil, piston, spinner, pendulum, jumppad };
   for (const o of def.obstacles || []) obstacles.push(make[o.type](o));
@@ -289,11 +291,12 @@ export function buildFeatures(def) {
   }
 }
 
-export function updateFeatures(dt) {
-  simT += dt;
+// t: online the hazards run on the shared race clock so they are in the same place for everyone
+export function updateFeatures(dt, t) {
+  simT = t === undefined ? simT + dt : t;
   for (const o of obstacles) if (o.update) o.update(simT);
   for (const g of gates) { g.tex.rotation = simT * 1.5 + g.s; g.tex.center.set(0.5, 0.5); }
-  for (const r of game.racers) { r.bumpCd -= dt; for (const o of obstacles) o.collide(r); }
+  for (const r of game.racers) { if (r.remote) continue; r.bumpCd -= dt; for (const o of obstacles) o.collide(r); }
 }
 
 // for the AI: lateral intervals to keep out of, for hazards between `fromM` and `toM` metres ahead

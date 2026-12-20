@@ -182,7 +182,7 @@ function resultsScreen() {
     hint: 'Enter / A select',
   };
 }
-function podium(st) {
+export function podium(st) {
   const order = [1, 0, 2], h = [70, 96, 52];
   return order.map(i => st[i] ? `<div class="step s${i + 1} ${st[i].isPlayer ? 'me' : ''}"><div class="who"><i style="background:${hexc(st[i].color)}"></i>${esc(st[i].name)}</div><div class="blk" style="height:${h[order.indexOf(i)]}px">${i + 1}</div></div>` : '').join('');
 }

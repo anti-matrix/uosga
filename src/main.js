@@ -7,14 +7,14 @@ import { track, buildTrack } from './track.js';
 import { buildScenery, updateScenery } from './scenery.js';
 import { buildFeatures, updateFeatures, resetFeatures } from './obstacles.js';
 import { game, events } from './game.js';
-import { createRacers, resetRacers, updateRacer, tickItemRoll, kartCollisions, respawn, rankRacers } from './racer.js';
+import { createRacers, resetRacers, updateRacer, tickItemRoll, kartCollisions, respawn, rankRacers, defaultSetup, onlineSetup } from './racer.js';
 import { aiInput } from './ai.js';
 import { useItem, resetItems, buildItems, updateBoxesAndPads, updateMissiles, updateMines, updateBalls, updateSlow, timeScale } from './items.js';
 import { updateParts, clearParts } from './particles.js';
 import { clearSkids } from './effects.js';
 import { pollInput, pressed, applySlot } from './input.js';
 import { updateRumble } from './rumble.js';
-import { initMenu, menuOpen, menuScreen, openMenu, updateMenu, refreshMenu, closeMenu } from './menu.js';
+import { initMenu, menuOpen, menuScreen, openMenu, updateMenu, refreshMenu, refreshScreen, closeMenu } from './menu.js';
 import { blip, updateAudio, toggleMute, fanfare, podiumJingle, loseJingle, warpSound, landSound, bumpSound, slipSound, fallSound, jumpSound } from './audio.js';
 import { showMsg, updateMsg, updateHUD, buildMinimap, ordinal, fmtTime } from './hud.js';
 import { initCamera, updateCamera, setCameraMode } from './camera.js';
@@ -28,13 +28,17 @@ createRacers();
 
 let result = null, resultsTimer = 0, refreshT = 0;
 
-// build a track and put everyone on the grid. title = show it behind the title screen
-function startTrack(i, title = false) {
+// build a track and put everyone on the grid. title = show it behind the title screen.
+// online = { seed, laps, lvl, grid, humans, localKart, hostSide } from the host's start message
+function startTrack(i, title = false, online = null) {
   const def = TRACKS[i], theme = THEMES[def.theme];
   resetItems(); clearParts(); clearSkids(); stopConfetti();
+  if (online) onlineSetup(online); else defaultSetup();
+  game.aiMode = online ? online.lvl : null; game.bandRef = null;
   buildTrack(def, theme, i);
+  if (online) track.laps = online.laps;
   buildScenery(theme, def);
-  buildFeatures(def); resetFeatures();
+  buildFeatures(def, online ? online.seed : i * 7919 + 1); resetFeatures();
   buildItems(def);
   buildMinimap();
   resetRacers();
@@ -43,8 +47,10 @@ function startTrack(i, title = false) {
   for (const l of track.startLights) { l.material.color.set(0x330000); l.material.emissive.set(0x000000); }
   initCamera(); setCameraMode(title ? 'title' : 'chase');
   document.body.classList.toggle('in-menu', title);
-  if (!title) showMsg(`<small class="trk">${def.name} · ${MODE_NAME[settings.mode]}</small>3`, 1); else showMsg('', 0);
+  if (online) showMsg(`<small class="trk">${def.name} · Online</small>GET READY`, 3);
+  else if (!title) showMsg(`<small class="trk">${def.name} · ${MODE_NAME[settings.mode]}</small>3`, 1); else showMsg('', 0);
 }
+const modeLabel = () => (game.net ? 'Online' : MODE_NAME[settings.mode]);
 const restartRace = () => startTrack(track.index);
 
 initMenu({
@@ -53,7 +59,7 @@ initMenu({
   results: () => result,
 });
 // online menus (src/net); only used once the player picks Online
-initNet({ toTitle: () => startTrack(0, true) });
+initNet({ toTitle: () => startTrack(0, true), startTrack, results: () => result });
 
 // ---------- finishing ----------
 function standings() {
@@ -63,7 +69,8 @@ function standings() {
 events.on('finish', (r, place) => {
   if (r !== game.player) { if (result) result.standings = standings(); return; }
   const best = r.lapTimes.length ? Math.min(...r.lapTimes) : 0;
-  const rec = recordResult(track.index, place, r.finishTime, best, settings.mode === 'arcade');
+  // online races don't count for records or unlocks
+  const rec = game.net ? {} : recordResult(track.index, place, r.finishTime, best, settings.mode === 'arcade');
   result = { place, time: r.finishTime, bestLap: best, record: rec.newBest, lapRecord: rec.newBestLap, unlockedNext: rec.unlockedNext, standings: standings() };
   showMsg(`${place === 1 ? 'YOU WIN!' : 'FINISHED ' + ordinal(place) + '!'}<small>${fmtTime(r.finishTime)}</small>`, 2.2);
   if (place === 1) fanfare(); else if (place <= 3) podiumJingle(); else loseJingle();
@@ -87,64 +94,84 @@ function handleGlobalInput() {
   if (pressed('mute')) toggleMute();
   if (menuOpen()) { updateMenu(); return; }
   if (game.state === 'menu') return;
+  if (game.net) {                 // online: no pausing and no restart; the overlay keeps the race running
+    if (pressed('pause')) openMenu(player.finished && result ? 'netresults' : 'netpause', false);
+    else if (pressed('reset') && !player.finished) respawn(player);
+    return;
+  }
   if (player.finished && pressed('start')) { restartRace(); return; }
   if (pressed('pause')) openMenu(player.finished && result ? 'results' : 'main', !player.finished);
   else if (pressed('reset') && !player.finished) respawn(player);
 }
 
 function simulate(dt, t) {
-  const { racers, player } = game;
+  const { racers, player } = game, net = game.net;
+  if (net) net.preStep(dt);     // online: countdown and race clock from the shared clock, remote karts from the network
   if (game.state === 'countdown') {
-    game.countdown -= dt;
+    if (!net) game.countdown -= dt;
     const c = Math.ceil(game.countdown - 0.6);
     if (c < game.lastCount && c > 0) {
-      game.lastCount = c; showMsg(`<small class="trk">${track.def.name} · ${MODE_NAME[settings.mode]}</small>${c}`, 1); blip(440, 0.15);
+      game.lastCount = c; showMsg(`<small class="trk">${track.def.name} · ${modeLabel()}</small>${c}`, 1); blip(440, 0.15);
       const l = track.startLights[3 - c]; if (l) { l.material.color.set(0xff2020); l.material.emissive.set(0xff0000); }
     }
     if (game.countdown <= 0.6) {
       game.state = 'race'; showMsg('GO!', 0.9); blip(880, 0.3);
       for (const l of track.startLights) { l.material.color.set(0x20ff40); l.material.emissive.set(0x00ff30); }
     }
-  } else if (racers.some(r => !r.finished)) game.raceTime += dt;
+  } else if (!net && racers.some(r => !r.finished)) game.raceTime += dt;
 
   rankRacers();
   // the time clock: everyone but its owner runs slower (the race clock itself is unaffected)
   if (player.finished) { aiInput(player, dt * timeScale(player)); player.input.use = false; } else applySlot(0, player.input);
-  for (const r of racers) if (!r.isPlayer) aiInput(r, dt * timeScale(r));
+  if (net && menuOpen()) Object.assign(player.input, { throttle: 0, steer: 0, drift: false, use: false });   // overlay open online
+  for (const r of racers) if (!r.isPlayer && !r.remote) aiInput(r, dt * timeScale(r));
 
   for (const r of racers) {
+    if (r.remote) continue;          // online: simulated on its own computer
     const rdt = dt * timeScale(r);
     tickItemRoll(r, rdt);
     updateRacer(r, rdt);
   }
   // item use requested through the input object (the AI calls useItem directly)
-  for (const r of racers) if (r.input.use) { r.input.use = false; useItem(r); }
+  for (const r of racers) if (r.input.use && !r.remote) { r.input.use = false; useItem(r); }
 
   kartCollisions();
-  updateFeatures(dt);
+  updateFeatures(dt, net ? net.featureTime() : undefined);
   updateBoxesAndPads(dt, t);
-  updateMissiles(dt);
-  updateMines(dt);
-  updateBalls(dt);
+  if (!net || net.host) {         // projectiles and mines: the host simulates them, clients draw them
+    updateMissiles(dt);
+    updateMines(dt);
+    updateBalls(dt);
+  }
   updateSlow(dt);
   updateParts(dt);
   updateMsg(dt);
-  if (resultsTimer > 0) { resultsTimer -= dt; if (resultsTimer <= 0) { openMenu('results', false); if (result.place === 1) startConfetti(); } }
-  if (menuScreen() === 'results' && (refreshT -= dt) <= 0) { refreshT = 0.5; result.standings = standings(); refreshMenu(); }
+  if (resultsTimer > 0) { resultsTimer -= dt; if (resultsTimer <= 0) { openMenu(net ? 'netresults' : 'results', false); if (result.place === 1) startConfetti(); } }
+  if ((refreshT -= dt) <= 0 && result) {
+    refreshT = 0.5; result.standings = standings();
+    if (menuScreen() === 'results') refreshMenu(); else if (menuScreen() === 'netresults') refreshScreen('netresults');
+  }
+  if (net) net.postStep(dt);
 }
 
 startTrack(0, true);
 openMenu('title', false);
 
 let last = performance.now();
-function loop(now) {
-  requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-
-  pollInput(dt);
+// one tick. visible = false: the tab is hidden during an online race, so no rendering, and the
+// longer gap since the last tick is simulated in steps of at most 50 ms
+function step(now, visible) {
+  const full = Math.min(visible ? 0.05 : 0.25, Math.max(0, (now - last) / 1000)); last = now;
+  const n = Math.max(1, Math.ceil(full / 0.05 - 1e-6)), dt = full / n;
+  pollInput(full);
   handleGlobalInput();
-  if (!game.paused && game.state !== 'menu') simulate(dt, now / 1000);
-  else if (game.state === 'menu') updateFeatures(dt);
+  for (let k = 0; k < n; k++) {
+    if (!game.paused && game.state !== 'menu') simulate(dt, (now - (n - 1 - k) * dt * 1000) / 1000);
+    else if (game.state === 'menu') updateFeatures(dt);
+  }
+  if (visible) draw(full, now);
+}
+function draw(dt, now) {
   updateScenery(dt, now / 1000);
   if (!game.paused) updateCamera(dt);
   if (game.state !== 'menu') updateHUD();
@@ -152,7 +179,17 @@ function loop(now) {
   updateRumble(dt);
   renderer.render(scene, camera);
 }
+function loop(now) { requestAnimationFrame(loop); step(now, true); }
 requestAnimationFrame(loop);
 
+// Browsers stop requestAnimationFrame in hidden tabs. During an online race the game must go on
+// (the host runs the AI and the items for everyone), so a worker timer, which hidden tabs don't
+// throttle, keeps ticking at 10 Hz whenever frames stop coming. Single-player simply pauses as before.
+try {
+  const worker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 100);'], { type: 'text/javascript' })));
+  // also when frames stall without the tab being hidden (a covered window gets throttled too)
+  worker.onmessage = () => { const now = performance.now(); if (game.net && (document.hidden || now - last > 150)) step(now, false); };
+} catch (e) { /* no workers: hidden tabs pause */ }
+
 // dev-only hook for automated checks in the browser console
-if (import.meta.env.DEV) window.__uosga = { game, track, TRACKS, settings, startTrack, simulate, closeMenu };
+if (import.meta.env.DEV) window.__uosga = { game, track, TRACKS, settings, startTrack, simulate, closeMenu, openMenu };

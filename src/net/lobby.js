@@ -13,8 +13,9 @@ import { hostRoom, allReady, closeHost } from './host.js';
 import { joinRoom, reasonText } from './client.js';
 import { CODE_ALPHABET, CODE_LEN, NAME_CHARS, NAME_MAX, cleanCode, cleanName } from './protocol.js';
 import { initDebug } from './debug.js';
+import { initRace } from './race.js';
 
-let hooks = { toTitle() {} };
+let hooks = { toTitle() {}, startTrack() {}, results: () => null };
 let msg = { title: '', text: '' }, wait = { text: '', cancel: null };
 let edit = null;       // { title, value, chars, max, min, pick, done(value), cancel(), doneLabel }
 
@@ -34,6 +35,7 @@ export function initNet(h) {
   registerScreen('netwait', waitScreen);
   registerScreen('netmsg', msgScreen);
   registerScreen('lobby', lobbyScreen);
+  initRace(h);
   initDebug();
 }
 

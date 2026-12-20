@@ -22,6 +22,8 @@ export class Racer {
   constructor(name, color, suit, isPlayer, baseMax, number) {
     Object.assign(this, {
       name, color, isPlayer, baseMax, number,
+      remote: false,   // online: driven by another computer, drawn from network state (never simulated here)
+      human: false,    // online: a person (local or remote) rather than an AI kart
       mesh: makeKart(color, suit, number), pos: new THREE.Vector3(),
       // written by input.js (player) or ai.js; game logic never knows which device is used
       input: { throttle: 0, steer: 0, drift: false, use: false }
@@ -55,6 +57,28 @@ export function createRacers() {
     return r;
   });
   game.player = game.racers[PLAYER_KART];
+  allRacers.push(...game.racers);
+}
+export const allRacers = [];          // every kart, in KARTS order (game.racers may be a subset online)
+
+// single-player: all eight karts, the default grid, you in the orange kart
+export function defaultSetup() {
+  game.racers = [...allRacers];
+  game.player = allRacers[PLAYER_KART];
+  allRacers.forEach((r, i) => Object.assign(r, { isPlayer: i === PLAYER_KART, remote: false, human: i === PLAYER_KART, name: i === PLAYER_KART ? 'You' : KARTS[i].name, baseMax: i === PLAYER_KART ? PLAYER_MAX : KARTS[i].max }));
+  for (const r of allRacers) r.mesh.visible = true;
+}
+// online: grid = kart indices in grid order, humans = [{ kart, name }], localKart = this computer's kart.
+// hostSide: AI karts are simulated here (on clients every other kart is remote).
+export function onlineSetup({ grid, humans, localKart, hostSide }) {
+  const hum = new Map(humans.map(h => [h.kart, h.name]));
+  game.racers = grid.map(k => allRacers[k]);
+  game.player = allRacers[localKart];
+  for (const r of allRacers) r.mesh.visible = grid.includes(r.kart);
+  for (const r of game.racers) {
+    const human = hum.has(r.kart), mine = r === game.player;
+    Object.assign(r, { isPlayer: mine, human, remote: hostSide ? human && !mine : !mine, name: human ? hum.get(r.kart) : KARTS[r.kart].name, baseMax: human ? PLAYER_MAX : KARTS[r.kart].max });
+  }
 }
 
 // race order: finished karts by time, then by progress. Sets r.rank (0 = leading), used by item odds.
@@ -82,7 +106,7 @@ export function resetRacers() {
 }
 // AI tuning for the current race: arcade mode follows the track's own difficulty, free races use AI_LEVELS
 export function aiProfile() {
-  const L = AI_LEVELS[settings.mode];
+  const L = AI_LEVELS[game.aiMode || settings.mode];
   if (L) return L;
   const d = track.def;
   return { speed: d.aiSpeed || 0, bend: 0.35, wander: 1, band: [-4, 5], shortcut: d.aiShortcut || 0, items: [1, 3] };
@@ -208,18 +232,25 @@ export function updateRacer(r, dt) {
   }
   if (!solid && r.wy < s.p.y - 10) fellOff(r);
   r.y = Number.isFinite(gy) ? Math.max(0, r.wy - gy) : 99;
+  racerVisuals(r, dt, gy, inp.steer, inp.throttle);
+}
 
-  // visuals
+// mesh, flames, shield, shadow, particles and skid marks from the racer's state. Also used for
+// remote karts online (pitch then comes from the network instead of being smoothed here).
+export function racerVisuals(r, dt, gy, steer, throttle) {
+  const s = S[r.idx], onIce = !!track.ice[r.idx] && !r.air;
   const ud = r.mesh.userData, { body, wheels, fronts } = ud;
-  const pitchT = r.air ? Math.atan2(r.vy, Math.max(12, Math.abs(r.speed))) * 0.6 : Math.atan(S[r.idx].slope);
-  r.pitch += (pitchT - r.pitch) * Math.min(1, (r.air ? 3 : 10) * dt);
+  if (!r.remote) {
+    const pitchT = r.air ? Math.atan2(r.vy, Math.max(12, Math.abs(r.speed))) * 0.6 : Math.atan(S[r.idx].slope);
+    r.pitch += (pitchT - r.pitch) * Math.min(1, (r.air ? 3 : 10) * dt);
+  }
   r.mesh.position.set(r.pos.x, r.wy, r.pos.z);
   r.mesh.rotation.set(-r.pitch, r.heading, 0);
   if (r.spin > 0) body.rotation.y += 15 * dt;
   else { const cur = angDiff(body.rotation.y, 0); body.rotation.y = cur + ((r.drift ? r.drift * 0.45 : 0) - cur) * Math.min(1, 10 * dt); }
   body.rotation.z += ((r.drift ? -r.drift * 0.08 : -r.turn * 0.03) - body.rotation.z) * Math.min(1, 8 * dt);
   for (const { w, r: rad } of wheels) w.rotation.x += r.speed * dt / rad;
-  for (const f of fronts) f.rotation.y = clamp(inp.steer, -1, 1) * 0.45;
+  for (const f of fronts) f.rotation.y = clamp(steer, -1, 1) * 0.45;
   ud.exhaust.emissiveIntensity += ((r.boost > 0 ? 1.6 : r.speed > 30 ? 0.25 : 0) - ud.exhaust.emissiveIntensity) * Math.min(1, 6 * dt);
   if (r.nitro > 0) r.nitro -= dt;
   for (const fl of ud.flames) {
@@ -243,7 +274,7 @@ export function updateRacer(r, dt) {
     for (const sx of [1.2, -1.2]) spawn(r.pos.x - nose.x * 1.2 + sideV.x * sx, r.wy + 0.2, r.pos.z - nose.z * 1.2 + sideV.z * sx, rnd(3), 2 + Math.random() * 2, rnd(3), col, 0.12, 0.3, 0, 12);
   }
   r.skidT -= dt;
-  if (!r.air && r.skidT <= 0 && Math.abs(r.speed) > 10 && (r.drift || (inp.throttle < -0.5 && r.speed > 20) || (onIce && Math.abs(angDiff(r.heading, r.moveH)) > 0.15))) {
+  if (!r.air && r.skidT <= 0 && Math.abs(r.speed) > 10 && (r.drift || (throttle < -0.5 && r.speed > 20) || (onIce && Math.abs(angDiff(r.heading, r.moveH)) > 0.15))) {
     r.skidT = 0.03;
     for (const sx of [1.2, -1.2]) addSkid(r.pos.x - nose.x * 1.1 + sideV.x * sx, r.wy + 0.04, r.pos.z - nose.z * 1.1 + sideV.z * sx, r.moveH);
   }
@@ -258,12 +289,12 @@ export function kartCollisions() {
   const racers = game.racers;
   for (let a = 0; a < racers.length; a++) for (let b = a + 1; b < racers.length; b++) {
     const A = racers[a], B = racers[b];
-    if (Math.abs(A.wy - B.wy) > 2.5) continue;
+    if ((A.remote && B.remote) || Math.abs(A.wy - B.wy) > 2.5) continue;
     const dx = A.pos.x - B.pos.x, dz = A.pos.z - B.pos.z, d = Math.hypot(dx, dz);
     if (d < 2.6 && d > 0.001) {
-      const push = (2.6 - d) / 2, nx = dx / d, nz = dz / d;
-      A.pos.x += nx * push; A.pos.z += nz * push; B.pos.x -= nx * push; B.pos.z -= nz * push;
-      A.speed *= 0.98; B.speed *= 0.98;
+      const push = (2.6 - d) / (A.remote || B.remote ? 1 : 2), nx = dx / d, nz = dz / d;
+      if (!A.remote) { A.pos.x += nx * push; A.pos.z += nz * push; A.speed *= 0.98; }
+      if (!B.remote) { B.pos.x -= nx * push; B.pos.z -= nz * push; B.speed *= 0.98; }
     }
   }
 }

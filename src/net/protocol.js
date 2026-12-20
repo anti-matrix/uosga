@@ -70,12 +70,13 @@ const FROM_HOST = {
   spawn: m => int(m.id, 0, 1e9) && PROJ_KINDS.includes(m.kind) && kart(m.o) && num(m.x) && num(m.y) && num(m.z) && num(m.a) && (m.tg === -1 || kart(m.tg)),
   end: m => int(m.id, 0, 1e9) && num(m.x) && num(m.y) && num(m.z) && num(m.size, 0, 3),
   hit: m => kart(m.k) && bool(m.pop),
-  slow: m => kart(m.k) && num(m.t, 0, 30),
+  slow: m => kart(m.k) && num(m.d, 0, 30),
   fx: m => kart(m.k) && item(m.it),
   fin: m => kart(m.k) && num(m.time, 0, 1e5),
   tolobby: () => true,
   left: m => kart(m.k) && str(m.name, NAME_MAX),
-  snap: m => arr(m.boxes, 500) && arr(m.proj, 200) && m.proj.every(p => FROM_HOST.spawn(p)) && arr(m.fins, NET.maxRacers) && (m.slow === null || FROM_HOST.slow(m.slow)),
+  snap: m => arr(m.boxes, 500) && m.boxes.every(b => arr(b, 2) && int(b[0], 0, 500) && num(b[1], 0, 10)) && arr(m.proj, 200) && m.proj.every(p => FROM_HOST.spawn(p))
+    && arr(m.fins, NET.maxRacers) && m.fins.every(f => arr(f, 2) && kart(f[0]) && num(f[1], 0, 1e5)) && (m.slow === null || FROM_HOST.slow(m.slow)),
   kick: () => true,
   bye: () => true,
 };

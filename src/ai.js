@@ -65,7 +65,7 @@ export function aiInput(r, dt) {
   r.input.throttle = r.speed < cap ? 1 : (r.speed > cap + 3 ? -1 : 0);
   r.input.drift = false;
   if (!r.isPlayer) {
-    const dp = (player.progress - r.progress) / k;       // rubber-banding (in original samples)
+    const dp = ((game.bandRef || player).progress - r.progress) / k;       // rubber-banding (in original samples)
     r.maxSpeed = aiBase(r) + clamp(dp / 60, P.band[0], P.band[1]);
   }
   if (r.item && r.rolling <= 0) {
