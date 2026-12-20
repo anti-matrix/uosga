@@ -14,6 +14,7 @@ import { joinRoom, reasonText } from './client.js';
 import { CODE_ALPHABET, CODE_LEN, NAME_CHARS, NAME_MAX, cleanCode, cleanName } from './protocol.js';
 import { initDebug } from './debug.js';
 import { initRace } from './race.js';
+import { natCheck, NAT_TEXT, copyReport } from './netlog.js';
 
 let hooks = { toTitle() {}, startTrack() {}, results: () => null };
 let msg = { title: '', text: '' }, wait = { text: '', cancel: null };
@@ -35,6 +36,7 @@ export function initNet(h) {
   registerScreen('netwait', waitScreen);
   registerScreen('netmsg', msgScreen);
   registerScreen('lobby', lobbyScreen);
+  registerScreen('netreport', reportScreen);
   initRace(h);
   initDebug();
 }
@@ -49,6 +51,7 @@ function onlineScreen() {
       { label: 'Host a room', run: startHosting },
       { label: 'Join a room', run: () => editText({ title: 'Room code', value: '', chars: CODE_ALPHABET, max: CODE_LEN, min: CODE_LEN, doneLabel: 'Join', done: startJoining, cancel: () => show('online', 1) }) },
       { html: `<span class="nm">Your name</span><span class="bt">${esc(myName() || 'not set')}</span>`, run: editName },
+      { label: 'Copy connection report', run: () => copyReport(toast, showReport(() => show('online', 3))) },
       { label: 'Back', run: () => show('title', 1) },
     ],
     back: () => show('title', 1),
@@ -76,7 +79,16 @@ function startJoining(code) {
     wait = { text: `Joining room <b>${code}</b>…`, cancel: () => { cancelled = true; if (session.api) session.api.leave(); show('online', 1); } };
     show('netwait');
     try { await joinRoom(code); if (cancelled) session.api.leave(); else show('lobby', 1); }
-    catch (e) { if (!cancelled) ui.message('Could not join', reasonText(e.message, code)); }
+    catch (e) {
+      if (cancelled) return;
+      let text = reasonText(e.message, code);
+      if (e.message === 'failed') {
+        const nat = await natCheck();
+        if (nat === 'strict' || nat === 'blocked') text += `<br><br>Your network: <b>${NAT_TEXT[nat]}</b>. Try letting the other player host.`;
+        text += '<br><br>To help find the cause, choose <b>Copy connection report</b> and send it along.';
+      }
+      ui.message('Could not join', text);
+    }
   });
 }
 
@@ -84,7 +96,22 @@ function waitScreen() {
   return { title: 'Online', text: `<div class="big">${wait.text}</div>`, items: [{ label: 'Cancel', run: wait.cancel }], back: wait.cancel };
 }
 function msgScreen() {
-  return { title: msg.title, text: msg.text, items: [{ label: 'OK', run: () => show('online') }], back: () => show('online') };
+  return { title: msg.title, text: msg.text, items: [{ label: 'OK', run: () => show('online') }, { label: 'Copy connection report', run: () => copyReport(toast, showReport(() => show('netmsg', 1))) }], back: () => show('online') };
+}
+
+// the connection report on screen, for when the browser won't let us copy it
+let reportView = { text: '', back: () => show('online') };
+const showReport = back => text => { reportView = { text, back }; show('netreport', 0); };
+function reportScreen() {
+  const select = () => { const ta = document.querySelector('textarea.report'); if (ta) { ta.focus(); ta.select(); } };
+  setTimeout(select, 0);
+  return {
+    title: 'Connection report',
+    text: `<div class="hintline">The browser didn't allow copying. Select the text below (it is already selected), copy it with Ctrl+C or a long press, and send it to whoever is helping you.</div>
+      <textarea class="report" readonly>${esc(reportView.text)}</textarea>`,
+    items: [{ label: 'Select all', run: select }, { label: 'Back', run: () => reportView.back() }],
+    back: () => reportView.back(),
+  };
 }
 
 // ---------- text field (keyboard typing, paste, or a letter picker for controllers) ----------
@@ -130,9 +157,13 @@ function cycleKart(d) {
   session.api.setKart(k);
   refreshScreen('lobby');
 }
+let natShown = false, natNow = null;
 function lobbyScreen() {
   if (!session.role) return msgScreenFallback();
   const host = session.role === 'host', p = me() || { kart: 0, ready: false };
+  if (host && !natShown) { natShown = true; natCheck().then(n => { natNow = n; if (menuScreen() === 'lobby') refreshScreen('lobby'); }); }
+  const natWarn = host && (natNow === 'strict' || natNow === 'blocked')
+    ? `<div class="hintline">Your network: <b>${NAT_TEXT[natNow]}</b>. If friends can't join, let one of them host.</div>` : '';
   const rows = session.players.map(q => `<tr class="${q.id === session.myId ? 'me' : ''}">
       <td>${esc(q.name)}${q.host ? ' <span class="tagh">HOST</span>' : ''}</td><td>${kartTag(q.kart)}</td>
       <td>${q.host ? '—' : q.ping ? q.ping + ' ms' : '…'}</td><td>${q.host ? '' : q.ready ? '<b class="ok">READY</b>' : '<span class="off">not ready</span>'}</td></tr>`).join('');
@@ -164,7 +195,7 @@ function lobbyScreen() {
     text: `<div class="roomcode"><small>ROOM CODE</small>${esc(session.code)}</div>
       <table class="stand lobbyt">${rows}</table>
       <div class="sub">${esc(t.name)} · ${session.laps} lap${session.laps > 1 ? 's' : ''} · ${aiCount ? `${aiCount} AI kart${aiCount > 1 ? 's' : ''} (${MODE_NAME[session.aiLevel]})` : 'no AI karts'}${session.running ? ' · <b>race in progress</b>' : ''}</div>
-      ${host ? '' : '<div class="hintline">The host picks the track and starts the race when everyone is ready.</div>'}`,
+      ${host ? natWarn : '<div class="hintline">The host picks the track and starts the race when everyone is ready.</div>'}`,
     items,
     back: leave,
   };

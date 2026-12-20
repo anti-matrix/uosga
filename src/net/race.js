@@ -26,6 +26,7 @@ import { clock } from './clock.js';
 import { packRacer, F } from './protocol.js';
 import { pushKart, sampleKart, applyKart, clearInterp, pushProj, sampleProj, dropProj, buffered } from './interp.js';
 import { debugInfo } from './debug.js';
+import { log } from './netlog.js';
 
 let hooks = { startTrack() {}, results: () => null, toTitle() {} };
 let sendT = 0;
@@ -41,7 +42,7 @@ export function initRace(h) {
   hostHooks.onLeave = playerLeft;
   // a client whose tab was hidden asks the host for the full race state when it comes back
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && game.net && game.net.client) { sendHost({ t: 'sync' }); pingSoon(); }
+    if (!document.hidden && game.net && game.net.client) { log('race', 'tab visible again, asking for a snapshot'); sendHost({ t: 'sync' }); pingSoon(); }
   });
   registerScreen('netpause', pauseScreen);
   registerScreen('netresults', resultsScreen);
@@ -74,6 +75,7 @@ function beginRace(m) {
   const mine = m.humans.find(h => h.id === session.myId);
   if (!mine) return;
   endRace();
+  log('race', `start: track ${m.track}, ${m.laps} laps, ${m.humans.length} players, clock offset ${Math.round(clock.offset)} ms, rtt ${Math.round(clock.rtt)} ms`);
   game.net = makeNet(host, m.at);
   closeMenu();
   hooks.startTrack(m.track, false, { seed: m.seed, laps: m.laps, lvl: m.lvl, grid: m.grid, humans: m.humans, localKart: mine.kart, hostSide: host });
@@ -89,6 +91,7 @@ function playerLeft(p) {
   r.maxSpeed = aiBase(r); r.aiTimer = 0; r.rolling = 0; r.hitCd = 0;
   if (r.tag) { r.mesh.remove(r.tag); r.tag = null; }
   lastRow.delete(r.kart);
+  log('race', `${p.name} left mid-race, AI takes over kart ${r.kart}`);
   broadcast({ t: 'left', k: r.kart, name: p.name });
 }
 
@@ -100,7 +103,7 @@ function endRace() {
   game.net = null; game.slow = null;
   stopConfetti();
 }
-function backToLobby() { endRace(); hooks.startTrack(session.track, true); show('lobby', 1); }
+function backToLobby() { log('race', 'back to the lobby'); endRace(); hooks.startTrack(session.track, true); show('lobby', 1); }
 function hostToLobby() {
   session.running = false;
   for (const p of session.players) if (!p.host) p.ready = false;

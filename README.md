@@ -83,6 +83,7 @@ Good to know:
   VITE_TURN_PASS=password
   ```
 
+- **If someone can't connect**, both players should pick **Online → Copy connection report** and share what it copies. It records how the connection went (network paths tried, NAT type, errors), never IP addresses, and stays in the browser until you copy it. The host's lobby also warns when the host's own network is likely to block other players; in that case, let someone else host.
 - For testing on one computer, open two tabs and add `?netdebug` to the address for a network overlay (ping, packets, clock offset). `?netdebug&lag=150&loss=5` adds 150 ms to the round trip and drops 5% of kart-state packets.
 
 ---
@@ -244,7 +245,7 @@ src/
   camera.js         chase, title and orbit cameras
   audio.js          synthesized sound
   net/              online play: peer (PeerJS), protocol, clock, session,
-                    host, client, lobby, race, interp, debug
+                    host, client, lobby, race, interp, netlog, debug
   ...               config, settings, progress, particles, effects, utils
 ```
 

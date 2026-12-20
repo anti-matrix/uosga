@@ -8,6 +8,7 @@ import { openPeer, send, onData } from './peer.js';
 import { PROTO, newCode, cleanName, validFromClient, limiter } from './protocol.js';
 import { session, ui, resetSession, freeKarts, roomFull } from './session.js';
 import { clock } from './clock.js';
+import { beginLog, log, logNat, watchIce, iceSummary } from './netlog.js';
 
 export const links = new Map();   // peer id -> { id, ev, st, player, lim, stLim }
 let lobbyTimer = 0;
@@ -23,19 +24,32 @@ export async function hostRoom() {
   for (let k = 0; k < 6 && !peer; k++) {
     code = newCode();
     try { peer = await openPeer(NET.peerPrefix + code); }
-    catch (e) { if (e.type !== 'unavailable-id' || k === 5) throw e; }   // code taken: pick another
+    catch (e) { if (e.type !== 'unavailable-id' || k === 5) { beginLog('host', '----'); log('signal', `PeerJS server failed: ${e.type || e.message}`); throw e; } }   // code taken: pick another
   }
+  beginLog('host', code); logNat();
+  log('signal', 'room registered on the PeerJS server');
   Object.assign(session, { peer, code, myId: 'host', api: hostApi });
   session.players = [{ id: 'host', name: displayName(), kart: 5, ready: true, ping: 0, host: true }];
   peer.on('connection', onConnection);
-  peer.on('disconnected', () => { if (!peer.destroyed) try { peer.reconnect(); } catch (_) { /* retried by PeerJS */ } });
-  peer.on('error', e => console.warn('[net] host peer error', e.type));
+  peer.on('disconnected', () => { log('signal', 'lost the PeerJS server, reconnecting'); if (!peer.destroyed) try { peer.reconnect(); } catch (_) { /* retried by PeerJS */ } });
+  peer.on('error', e => log('peer-error', e.type));
   lobbyTimer = setInterval(() => { if (!session.running) broadcastLobby(); }, 2000);   // ping updates
   broadcastLobby();
 }
 
+const shortId = id => String(id).slice(0, 6);
+let failToastT = 0;
+// a player found the room but the direct connection never opened: nobody would see it on this side otherwise
+function joinFailed() {
+  if (performance.now() - failToastT > 5000) ui.toast('A player could not connect: their network or yours blocks direct connections. Online → Copy connection report');
+  failToastT = performance.now();
+}
 function onConnection(conn) {
   const ch = conn.metadata && conn.metadata.ch;
+  const who = () => { const L = links.get(conn.peer); return L && L.player ? L.player.name : shortId(conn.peer); };
+  log('incoming', `${ch} from ${shortId(conn.peer)}`);
+  watchIce(conn, `${shortId(conn.peer)}/${ch}`, { onFail: () => { const L = links.get(conn.peer); if (!L || !L.player) joinFailed(); } });
+  conn.on('open', () => log('conn', `${who()}/${ch} open`));
   if (ch === 'st') {                                  // second (state) channel of a known client
     const L = links.get(conn.peer);
     if (!L) { conn.close(); return; }
@@ -51,10 +65,16 @@ function onConnection(conn) {
   onData(conn, d => onEvent(L, d));
   conn.on('close', () => dropLink(L));
   conn.on('error', () => dropLink(L));
-  setTimeout(() => { if (!L.player && links.get(L.id) === L) dropLink(L, true); }, 15000);   // never said hello
+  setTimeout(() => {                                   // never said hello: usually the connection never opened
+    if (L.player || links.get(L.id) !== L) return;
+    log('join', `${shortId(L.id)} gave up after 15 s: ${conn.open ? 'connected but no hello' : iceSummary(conn)}`);
+    if (!conn.open) joinFailed();
+    dropLink(L, true);
+  }, 15000);
 }
 
 function reject(L, reason) {
+  log('reject', `${shortId(L.id)}: ${reason}`);
   send(L.ev, { t: 'reject', reason });
   setTimeout(() => dropLink(L, true), 500);
 }
@@ -71,6 +91,7 @@ function onEvent(L, m) {
     session.players.push(L.player);
     send(L.ev, { t: 'welcome', id: L.id, kart: L.player.kart, v: PROTO });
     ui.toast(`${name} joined`);
+    log('join', `${name} (${shortId(L.id)}) joined`);
     broadcastLobby();
     return;
   }
@@ -87,6 +108,7 @@ function onEvent(L, m) {
 
 export function dropLink(L, quiet = false) {
   if (links.get(L.id) !== L) return;
+  log('drop', `${L.player ? L.player.name : shortId(L.id) + ' (never said hello)'}`);
   links.delete(L.id);
   try { L.ev.close(); } catch (_) { /* already closed */ }
   try { if (L.st) L.st.close(); } catch (_) { /* already closed */ }
@@ -123,6 +145,7 @@ export const hostApi = {
 };
 
 export function closeHost() {
+  log('session', 'room closed');
   clearInterval(lobbyTimer);
   broadcast({ t: 'bye' });
   const peer = session.peer;
