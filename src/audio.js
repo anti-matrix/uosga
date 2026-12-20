@@ -6,8 +6,10 @@ export const isMuted = () => muted;
 export function toggleMute() { muted = !muted; }
 export function setMuted(m) { muted = m; }
 
+// Browsers start an AudioContext suspended unless it is created or resumed inside a real user
+// gesture (click, tap, key). Gamepad buttons don't count in Chromium. So retry on every gesture.
 export function audioInit() {
-  if (actx) return;
+  if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); return; }
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     engOsc = actx.createOscillator(); engOsc.type = 'sawtooth';
@@ -16,7 +18,9 @@ export function audioInit() {
     engOsc.connect(f).connect(engGain).connect(actx.destination); engOsc.start();
   } catch (e) { actx = null; }
 }
-addEventListener('pointerdown', audioInit);
+for (const ev of ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown', 'keyup'])
+  addEventListener(ev, audioInit, { capture: true, passive: true });
+export const audioRunning = () => !!actx && actx.state === 'running';
 
 export function blip(freq, dur) {
   if (!actx || muted) return;
@@ -37,6 +41,8 @@ export const boom = v => noiseBurst(0.8, 0.5 * v, 500);
 export const whoosh = () => noiseBurst(0.5, 0.15, 2500);
 
 export function updateAudio() {
+  const hint = document.getElementById('soundHint');
+  if (hint) hint.classList.toggle('show', !muted && !audioRunning());
   if (!actx) return;
   const t = actx.currentTime, player = game.player;
   engOsc.frequency.setTargetAtTime(50 + Math.abs(player.speed) * 3 + (player.boost > 0 ? 35 : 0), t, 0.05);

@@ -70,6 +70,7 @@ export function pollInput(dt = 1 / 60) {
     const f = readPad(gp); seen.add(id);
     f.steer = Math.max(-1, Math.min(1, f.steer * sensGain(settings.padSens)));   // controller sensitivity
     frames[id] = f;
+    if (padActive(gp)) audioInit();   // starts sound in browsers that accept pad input as a gesture (Firefox)
     if (!frames['pad:' + activePad] || padActive(gp)) activePad = gp.index;
   }
   // a vanished pad keeps activePad until another pad is used, so the disconnect handler can tell
