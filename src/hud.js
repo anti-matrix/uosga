@@ -1,5 +1,5 @@
 // ================= HUD =================
-import { ICON } from './config.js';
+import { ICONS, ITEMS } from './icons.js';
 import { $, clamp } from './utils.js';
 import { S, track } from './track.js';
 import { missiles } from './items.js';
@@ -41,12 +41,12 @@ export function buildMinimap() {
 }
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 
-// also computes each racer's rank (used by item odds)
+let shownIcon = null;
+const setIcon = name => { if (name === shownIcon) return; shownIcon = name; $('item').innerHTML = name ? `<img src="${ICONS[name]}" alt="${name}">` : ''; };
+
+// ranks come from rankRacers() in the simulation step
 export function updateHUD() {
   const { racers, player, raceTime } = game;
-  const sorted = [...racers].sort((a, b) =>
-    (a.finished && b.finished) ? a.finishTime - b.finishTime : a.finished ? -1 : b.finished ? 1 : b.progress - a.progress);
-  sorted.forEach((r, i) => r.rank = i);
   const place = player.rank + 1;
   $('pos').innerHTML = `${place}<sup>${ordinal(place).slice(-2)}</sup>`;
   $('lap').textContent = `${clamp(player.lap, 1, track.laps)}/${track.laps}`;
@@ -56,8 +56,13 @@ export function updateHUD() {
   const dc = player.driftCharge;
   $('driftBar').style.width = (player.drift ? clamp(dc / 1.6, 0, 1) * 100 : 0) + '%';
   $('driftBar').style.background = dc > 1.6 ? '#ff4fd8' : dc > 0.8 ? '#ffa500' : '#9ad7ff';
-  const icons = Object.values(ICON);
-  $('item').textContent = player.rolling > 0 ? icons[Math.floor(performance.now() / 70) % 3] : player.item ? ICON[player.item] : '';
+  setIcon(player.rolling > 0 ? ITEMS[Math.floor(performance.now() / 70) % ITEMS.length] : player.item);
+  const slowed = game.slow && game.slow.owner !== player, mine = game.slow && game.slow.owner === player;
+  $('slowfx').className = slowed ? 'on' : mine ? 'mine' : '';
+  $('shieldTag').style.display = player.shield > 0 ? 'block' : 'none';
+  const st = $('slowTag');
+  if (slowed || mine) { st.className = mine ? 'mine' : 'on'; st.innerHTML = `<img src="${ICONS.clock}" alt="">${mine ? 'TIME SLOW' : 'SLOWED'} ${game.slow.t.toFixed(1)}s`; }
+  else st.className = '';
   $('warn').style.display = missiles.some(m => m.target === player) ? 'block' : 'none';
 
   mctx.clearRect(0, 0, 300, 300);
@@ -67,7 +72,7 @@ export function updateHUD() {
   mctx.strokeStyle = '#ff5a3a'; mctx.lineWidth = 8; mctx.stroke(gapPath);
   mctx.fillStyle = '#111'; mctx.fillRect(mx(S[0].p.x) - 5, mz(S[0].p.z) - 5, 10, 10);
   for (const p of portals) { mctx.fillStyle = '#b06aff'; mctx.beginPath(); mctx.arc(mx(p.x), mz(p.z), 6, 0, 7); mctx.fill(); }
-  for (const m of missiles) { mctx.fillStyle = '#ff2020'; mctx.beginPath(); mctx.arc(mx(m.pos.x), mz(m.pos.z), 4, 0, 7); mctx.fill(); }
+  for (const m of missiles) { mctx.fillStyle = m.kind === 'seeker' ? '#b06aff' : '#ff2020'; mctx.beginPath(); mctx.arc(mx(m.pos.x), mz(m.pos.z), 4, 0, 7); mctx.fill(); }
   for (const r of racers) {
     mctx.fillStyle = hex(r.color); mctx.strokeStyle = '#fff'; mctx.lineWidth = r.isPlayer ? 4 : 2;
     mctx.beginPath(); mctx.arc(mx(r.pos.x), mz(r.pos.z), r.isPlayer ? 9 : 7, 0, 7); mctx.fill(); mctx.stroke();

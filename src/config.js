@@ -3,7 +3,6 @@ export const N = 1600;        // track samples per lap (every track)
 export const REF_SPACING = 1.38; // sample spacing the original tuning was made for; see track.k
 export const ACC = 28, BRAKE = 45, DRAG = 10, TURN = 2.1;
 export const GRAVITY = 25;    // used for hops, jumps and falling
-export const ICON = { missile: '🚀', nitro: '🔥', mine: '💣' };
 
 // ---- input ----
 export const STICK_DEADZONE = 0.15;   // radial deadzone on the left stick (fraction of full tilt)
@@ -23,6 +22,7 @@ export const RUMBLE = {
   nitro:  { strong: 0.55, weak: 0.55, ms: 380 },  // nitro item
   land:   { strong: 0.6,  weak: 0.3,  ms: 140 },  // hard landing after a jump
   warp:   { strong: 0.2,  weak: 0.6,  ms: 300 },  // through a portal
+  slowed: { strong: 0.5,  weak: 0.1,  ms: 600 },  // another racer used the time clock
 };
 
 // AI difficulty for free races (arcade mode uses each track's own aiSpeed / aiShortcut instead).

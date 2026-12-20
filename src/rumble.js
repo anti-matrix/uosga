@@ -39,6 +39,8 @@ events.on('land', (r, v) => { if (slotOf(r) >= 0) play(0, RUMBLE.land, false, RU
 events.on('warp', r => { if (slotOf(r) >= 0) play(0, RUMBLE.warp); });
 events.on('bump', r => { if (slotOf(r) >= 0) play(0, RUMBLE.land); });
 events.on('slip', r => { if (slotOf(r) >= 0) play(0, RUMBLE.turbo, false, 500); });
+events.on('clock', r => { if (slotOf(r) < 0) play(0, RUMBLE.slowed); });            // someone else slowed us
+events.on('shieldpop', r => { if (slotOf(r) >= 0) play(0, RUMBLE.turbo); });
 
 let scrapeT = 0;
 export function updateRumble(dt) {

@@ -42,6 +42,12 @@ const flameTex = canvasTex(32, 64, (g, w, h) => {
   g.fillStyle = gr; g.beginPath(); g.moveTo(w / 2, h); g.quadraticCurveTo(0, h * 0.3, w / 2, 0); g.quadraticCurveTo(w, h * 0.3, w / 2, h); g.fill();
 });
 flameTex.wrapS = flameTex.wrapT = THREE.ClampToEdgeWrapping;
+// blue-white nitrous flame, swapped in while a nitro tank burns
+const nitroTex = canvasTex(32, 64, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(120,210,255,.95)'); gr.addColorStop(1, 'rgba(40,80,255,0)');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(w / 2, h); g.quadraticCurveTo(0, h * 0.3, w / 2, 0); g.quadraticCurveTo(w, h * 0.3, w / 2, h); g.fill();
+});
+const nitroMat = new THREE.MeshBasicMaterial({ map: nitroTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 let sharedTire = null;
 
 export function makeKart(color, suit, number = 1) {
@@ -79,7 +85,7 @@ export function makeKart(color, suit, number = 1) {
     add(new THREE.CylinderGeometry(0.13, 0.17, 0.62, 12).rotateX(Math.PI / 2 + 0.25), chrome, x, 0.78, -1.62);
     add(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 12).rotateX(Math.PI / 2 + 0.25), exhaust, x, 0.71, -1.93);
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.1), new THREE.MeshBasicMaterial({ map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-    fl.rotation.x = -Math.PI / 2 - 0.25; fl.position.set(x, 0.66, -2.45); fl.visible = false; body.add(fl); flames.push(fl);
+    fl.rotation.x = -Math.PI / 2 - 0.25; fl.position.set(x, 0.66, -2.45); fl.visible = false; fl.userData = { fire: fl.material, nitro: nitroMat }; body.add(fl); flames.push(fl);
   }
   add(new THREE.BoxGeometry(1.9, 0.2, 0.22), dark, 0, 0.42, -1.82);
   // seat and driver
@@ -119,6 +125,9 @@ export function makeKart(color, suit, number = 1) {
   const blobTex = canvasTex(64, 64, (c, w, h) => { const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, h); });
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 4.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
   blob.position.y = 0.04; g.add(blob);
-  g.userData = { body, wheels, fronts, exhaust, flames, blob };
+  // shield bubble (shown while the shield item is up)
+  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.6, 24, 16), new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
+  shield.position.y = 1.0; shield.visible = false; g.add(shield);
+  g.userData = { body, wheels, fronts, exhaust, flames, blob, shield };
   return g;
 }

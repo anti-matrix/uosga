@@ -89,3 +89,13 @@ export function bumpSound() { if (!actx || muted) return; noiseBurst(0.15, 0.25,
 export function slipSound() { if (!actx || muted) return; tone(700, 0, 0.4, 'sine', 0.05, 200); }
 export function fallSound() { if (!actx || muted) return; tone(900, 0, 0.9, 'sine', 0.05, 150); }
 export function jumpSound() { if (!actx || muted) return; tone(220, 0, 0.3, 'square', 0.04, 660); }
+export function cannonSound(v = 1) { if (!actx || muted || v <= 0) return; noiseBurst(0.5, 0.45 * v, 350); tone(70, 0, 0.3, 'sine', 0.12 * v, 40); }
+// the clock: ticking that slows down
+export function clockSound() {
+  if (!actx || muted) return;
+  let t = 0; for (let k = 0; k < 8; k++) { tone(1400 - k * 90, t, 0.05, 'square', 0.04); t += 0.12 + k * 0.05; }
+  tone(600, 0, 1.2, 'sine', 0.05, 150);
+}
+export function shieldSound() { if (!actx || muted) return; tone(400, 0, 0.35, 'triangle', 0.05, 1200); tone(800, 0.08, 0.3, 'sine', 0.03, 1600); }
+export function shieldPop() { if (!actx || muted) return; tone(1500, 0, 0.25, 'sine', 0.06, 300); noiseBurst(0.2, 0.15, 3000); }
+export function seekerSound() { if (!actx || muted) return; tone(300, 0, 0.6, 'sawtooth', 0.04, 900); tone(310, 0, 0.6, 'sawtooth', 0.03, 920); }

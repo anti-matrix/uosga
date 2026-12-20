@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { N } from './config.js';
 import { angDiff, clamp, rnd } from './utils.js';
 import { S, track, wrap, samplesFor } from './track.js';
-import { itemBoxes, useItem } from './items.js';
+import { itemBoxes, useItem, missiles, MISSILE_RANGE } from './items.js';
 import { dangersAhead, shortcuts } from './obstacles.js';
 import { aiBase, aiProfile } from './racer.js';
 import { game } from './game.js';
@@ -71,10 +71,19 @@ export function aiInput(r, dt) {
   if (r.item && r.rolling <= 0) {
     r.itemTimer -= dt;
     if (r.itemTimer <= 0) {
+      const ahead = o => o.progress - r.progress, late = r.itemTimer < -6;   // holding it too long: just use it
       let go = true;
-      if (r.item === 'mine') go = racers.some(o => o !== r && r.progress - o.progress > 0 && r.progress - o.progress < 50 * k) || r.itemTimer < -6;
-      if (r.item === 'nitro') go = bend < 0.25;
-      if (r.item === 'missile') go = racers.some(o => o !== r && o.progress - r.progress > 0 && o.progress - r.progress < N * 0.3);
+      if (r.item === 'mine') go = racers.some(o => o !== r && -ahead(o) > 0 && -ahead(o) < 50 * k) || late;
+      else if (r.item === 'nitro') go = bend < 0.25;
+      else if (r.item === 'missile') go = racers.some(o => o !== r && ahead(o) > 0 && ahead(o) < N * MISSILE_RANGE);
+      else if (r.item === 'cannon') go = racers.some(o => {                // someone roughly where the nose points
+        if (o === r || ahead(o) <= 0) return false;
+        const dx = o.pos.x - r.pos.x, dz = o.pos.z - r.pos.z, d = Math.hypot(dx, dz);
+        return d < 90 && Math.abs(angDiff(Math.atan2(dx, dz), r.heading)) < Math.max(0.06, 2.5 / d);
+      }) || late;
+      else if (r.item === 'shield') go = missiles.some(m => m.target === r) || late;   // raise it when something is coming
+      else if (r.item === 'seeker') go = r.rank > 0;
+      else if (r.item === 'clock') go = !game.slow;
       if (go) useItem(r);
     }
   }

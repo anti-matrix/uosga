@@ -38,7 +38,7 @@ export class Racer {
       boost: 0, spin: 0, drift: 0, driftCharge: 0, y: 0, wy: 0, vy: 0, air: false, pitch: 0,
       scrape: 0, lat: 0, turn: 0, bumpCd: 0, skidT: 0,
       finished: false, finishTime: 0, rank: 0, aiTimer: 0, aiLat: 0, hitCd: 0, aiShortcut: false,
-      lapStart: 0, lapTimes: [],
+      lapStart: 0, lapTimes: [], shield: 0, nitro: 0,
     });
     Object.assign(this.input, IDLE);
     this.mesh.userData.body.rotation.set(0, 0, 0);
@@ -46,20 +46,33 @@ export class Racer {
   get progress() { return this.lap * N + this.idx; }
 }
 
-// creates the four racers and stores them in game.racers / game.player
+// creates the eight racers and stores them in game.racers / game.player.
+// The order is the starting grid: the player starts 6th.
 export function createRacers() {
   const player = new Racer('You', 0xff7a00, 0x2255ff, true, 44, 7);
   game.player = player;
   game.racers = [
     new Racer('Blaze', 0xe8283a, 0x222222, false, 41, 3),
+    new Racer('Viper', 0x8a2be2, 0x111111, false, 40.8, 2),
     new Racer('Moss', 0x2fbf4f, 0xffffff, false, 40, 5),
+    new Racer('Sunny', 0xffd400, 0x222222, false, 40.6, 4),
     new Racer('Bolt', 0x2f7bff, 0xffd400, false, 40.5, 9),
     player,
+    new Racer('Nova', 0xff4fa0, 0xffffff, false, 40.2, 6),
+    new Racer('Rook', 0x8a8f99, 0xe8283a, false, 39.8, 8),
   ];
 }
 
+// race order: finished karts by time, then by progress. Sets r.rank (0 = leading), used by item odds.
+export function rankRacers() {
+  const sorted = [...game.racers].sort((a, b) =>
+    (a.finished && b.finished) ? a.finishTime - b.finishTime : a.finished ? -1 : b.finished ? 1 : b.progress - a.progress);
+  sorted.forEach((r, i) => r.rank = i);
+}
+
+// two karts per row, rows 12 m apart, staggered sideways
 function placeOnGrid() {
-  const rows = [[samplesFor(17), 0.45], [samplesFor(17), -0.45], [samplesFor(33), 0.45], [samplesFor(33), -0.45]];
+  const rows = game.racers.map((r, k) => [samplesFor(14 + Math.floor(k / 2) * 12 + (k % 2) * 3), k % 2 ? -0.45 : 0.45]);
   rows.forEach(([back, latF], k) => {
     const r = game.racers[k], i = wrap(-back), s = S[i], lat = latOf(latF);
     r.pos.copy(s.p).addScaledVector(s.side, lat); r.pos.y = 0;
@@ -214,7 +227,14 @@ export function updateRacer(r, dt) {
   for (const { w, r: rad } of wheels) w.rotation.x += r.speed * dt / rad;
   for (const f of fronts) f.rotation.y = clamp(inp.steer, -1, 1) * 0.45;
   ud.exhaust.emissiveIntensity += ((r.boost > 0 ? 1.6 : r.speed > 30 ? 0.25 : 0) - ud.exhaust.emissiveIntensity) * Math.min(1, 6 * dt);
-  for (const fl of ud.flames) { fl.visible = r.boost > 0; if (fl.visible) fl.scale.set(0.8 + Math.random() * 0.4, 0.8 + Math.random() * 0.6, 1); }
+  if (r.nitro > 0) r.nitro -= dt;
+  for (const fl of ud.flames) {
+    fl.visible = r.boost > 0;
+    if (fl.visible) { fl.scale.set(0.8 + Math.random() * 0.4, (0.8 + Math.random() * 0.6) * (r.nitro > 0 ? 1.5 : 1), 1); fl.material = r.nitro > 0 ? fl.userData.nitro : fl.userData.fire; }
+  }
+  if (r.shield > 0) r.shield -= dt;
+  ud.shield.visible = r.shield > 0 && (r.shield > 2 || Math.sin(r.shield * 20) > 0);   // blinks before it runs out
+  if (ud.shield.visible) { const k = 1 + Math.sin(performance.now() / 120) * 0.04; ud.shield.scale.set(k, k, k); ud.shield.rotation.y += dt; }
   ud.blob.visible = Number.isFinite(gy);
   if (ud.blob.visible) { ud.blob.position.y = gy - r.wy + 0.05; const k = clamp(1 - r.y / 8, 0.2, 1); ud.blob.scale.set(k, 1, k); ud.blob.material.opacity = k; }
 
@@ -222,7 +242,7 @@ export function updateRacer(r, dt) {
   const nose = dirOf(r.heading), sideV = _v3.set(nose.z, 0, -nose.x);
   if (r.boost > 0) for (const sx of [0.36, -0.36]) {
     const bx = r.pos.x - nose.x * 2.3 + sideV.x * sx, bz = r.pos.z - nose.z * 2.3 + sideV.z * sx;
-    spawn(bx, r.wy + 0.7, bz, -nose.x * 6 + rnd(1), rnd(1), -nose.z * 6 + rnd(1), Math.random() < 0.5 ? 0xff7a00 : 0xffd23f, 0.3, 0.22, 1.5);
+    spawn(bx, r.wy + 0.7, bz, -nose.x * 6 + rnd(1), rnd(1), -nose.z * 6 + rnd(1), r.nitro > 0 ? (Math.random() < 0.5 ? 0x6fc8ff : 0xffffff) : (Math.random() < 0.5 ? 0xff7a00 : 0xffd23f), 0.3, 0.22, 1.5);
   }
   if (r.drift && Math.random() < 0.8) {
     const col = r.driftCharge > 1.6 ? 0xff4fd8 : r.driftCharge > 0.8 ? 0xffa500 : 0x9ad7ff;

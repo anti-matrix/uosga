@@ -7,9 +7,9 @@ import { track, buildTrack } from './track.js';
 import { buildScenery, updateScenery } from './scenery.js';
 import { buildFeatures, updateFeatures, resetFeatures } from './obstacles.js';
 import { game, events } from './game.js';
-import { createRacers, resetRacers, updateRacer, tickItemRoll, kartCollisions, respawn } from './racer.js';
+import { createRacers, resetRacers, updateRacer, tickItemRoll, kartCollisions, respawn, rankRacers } from './racer.js';
 import { aiInput } from './ai.js';
-import { useItem, resetItems, buildItems, updateBoxesAndPads, updateMissiles, updateMines } from './items.js';
+import { useItem, resetItems, buildItems, updateBoxesAndPads, updateMissiles, updateMines, updateBalls, updateSlow, timeScale } from './items.js';
 import { updateParts, clearParts } from './particles.js';
 import { clearSkids } from './effects.js';
 import { pollInput, pressed, applySlot } from './input.js';
@@ -76,6 +76,7 @@ events.on('bump', mine(bumpSound));
 events.on('slip', mine(slipSound));
 events.on('fall', mine(fallSound));
 events.on('jump', mine(jumpSound));
+events.on('clock', r => { if (r === game.player) showMsg('TIME SLOW!', 1.2); else showMsg(`<small class="trk">${r.name} used the clock</small>SLOWED!`, 1.2); });
 
 // pause / restart / reset / mute: device-independent actions from input.js
 function handleGlobalInput() {
@@ -103,12 +104,15 @@ function simulate(dt, t) {
     }
   } else if (racers.some(r => !r.finished)) game.raceTime += dt;
 
-  if (player.finished) { aiInput(player, dt); player.input.use = false; } else applySlot(0, player.input);
-  for (const r of racers) if (!r.isPlayer) aiInput(r, dt);
+  rankRacers();
+  // the time clock: everyone but its owner runs slower (the race clock itself is unaffected)
+  if (player.finished) { aiInput(player, dt * timeScale(player)); player.input.use = false; } else applySlot(0, player.input);
+  for (const r of racers) if (!r.isPlayer) aiInput(r, dt * timeScale(r));
 
   for (const r of racers) {
-    tickItemRoll(r, dt);
-    updateRacer(r, dt);
+    const rdt = dt * timeScale(r);
+    tickItemRoll(r, rdt);
+    updateRacer(r, rdt);
   }
   // item use requested through the input object (the AI calls useItem directly)
   for (const r of racers) if (r.input.use) { r.input.use = false; useItem(r); }
@@ -118,6 +122,8 @@ function simulate(dt, t) {
   updateBoxesAndPads(dt, t);
   updateMissiles(dt);
   updateMines(dt);
+  updateBalls(dt);
+  updateSlow(dt);
   updateParts(dt);
   updateMsg(dt);
   if (resultsTimer > 0) { resultsTimer -= dt; if (resultsTimer <= 0) { openMenu('results', false); if (result.place === 1) startConfetti(); } }

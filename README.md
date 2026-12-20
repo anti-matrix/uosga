@@ -10,6 +10,20 @@ Pick a mode after **Race**:
 
 Best times are saved in the browser.
 
+## Items
+
+Eight karts race. Drive through the **?** boxes for an item, then use it with **E** (X/Y on a controller). The further back you are, the better the catch-up items you get.
+
+| Item | What it does |
+|---|---|
+| Missile | Flies along the track and homes in on the next kart ahead, from up to 60% of a lap away |
+| Nitro tank | Big boost with blue nitrous flames |
+| Mine | Dropped behind you |
+| Cannonball | Fires straight where your kart points and bounces off walls twice. Careful: it can hit you on the way back |
+| Time clock | Everyone else runs at half speed for 4.5 s |
+| Shield | Bubble that blocks the next hit for 10 s |
+| Seeker | Back of the pack only: flies over everyone to the leader and blasts the karts around them |
+
 | # | Track | Difficulty | What's there |
 |---|---|---|---|
 | 1 | Green Valley | ★☆☆☆☆ | Flat meadow circuit, the original layout with a wider road |
