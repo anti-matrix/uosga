@@ -28,11 +28,29 @@ createRacers();
 
 let result = null, resultsTimer = 0, refreshT = 0;
 
+// title screen background: the camera orbits each track in turn; the last one (Star Circuit,
+// the best looking) stays on longer. A short fade to black hides the moment the next one is built.
+const titleSecs = i => (i === TRACKS.length - 1 ? 45 : 20);
+let titleBg = false, titleT = 0;
+const fade = document.createElement('div');
+fade.id = 'fade'; document.body.appendChild(fade);
+function updateTitleBg(dt) {
+  if (!titleBg || game.state !== 'menu' || fade.classList.contains('on')) return;
+  if ((titleT += dt) < titleSecs(track.index)) return;
+  fade.classList.add('on');
+  setTimeout(() => {
+    if (titleBg && game.state === 'menu') startTrack((track.index + 1) % TRACKS.length, true);
+    requestAnimationFrame(() => requestAnimationFrame(() => fade.classList.remove('on')));
+  }, 650);
+}
+
 // build a track and put everyone on the grid. title = show it behind the title screen.
 // online = { seed, laps, lvl, grid, humans, localKart, hostSide } from the host's start message
 function startTrack(i, title = false, online = null) {
   const def = TRACKS[i], theme = THEMES[def.theme];
   resetItems(); clearParts(); clearSkids(); stopConfetti();
+  titleBg = title; titleT = 0;
+  if (!title) fade.classList.remove('on');
   if (online) onlineSetup(online); else defaultSetup();
   game.aiMode = online ? online.lvl : null; game.bandRef = null;
   buildTrack(def, theme, i);
@@ -173,6 +191,7 @@ function step(now, visible) {
 }
 function draw(dt, now) {
   updateScenery(dt, now / 1000);
+  updateTitleBg(dt);
   if (!game.paused) updateCamera(dt);
   if (game.state !== 'menu') updateHUD();
   updateAudio();

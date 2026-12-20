@@ -40,6 +40,8 @@ canvas{display:block}
 /* ---- title / menus / results ---- */
 body.in-menu #hud > :not(#toast){display:none}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:11}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s;z-index:9}
+#fade.on{opacity:1}
 #menu.title{background:linear-gradient(180deg,rgba(10,20,40,.15),rgba(10,20,40,.55))}
 #menu.title .panel{background:linear-gradient(160deg,rgba(31,95,214,.92),rgba(19,48,110,.92))}
 #menu.title h1{font-size:64px;letter-spacing:.08em;margin:0;background:linear-gradient(180deg,#fff 30%,#ffd23f);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 0 #000)}
