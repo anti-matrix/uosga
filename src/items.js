@@ -1,7 +1,9 @@
 // ================= ITEMS =================
-// Item boxes, boost pads and the items: missile (follows the track, then homes in on the kart ahead),
-// nitro tank, mine, cannonball (straight ahead, bounces off walls), time clock (everyone else runs
-// slow), shield (blocks the next hit) and seeker (flies to the race leader). Odds depend on position.
+// Item boxes, boost pads and the items: missile (follows the track, then homes in on the kart ahead;
+// less accurate late in its flight), nitro tank, mine, bomb (rolls along the road, steered by its
+// owner, blows up on contact or on demand), time clock (everyone else runs slow), shield (blocks the
+// next hit), orbit guard (three orbs: each blocks a hit or crashes a kart it touches) and seeker
+// (flies to the race leader). What a box gives is decided in odds.js.
 // Online (game.net set) the host decides pickups, item use, projectiles and hits; it is told through
 // game.net.* calls here. Clients only draw the projectiles the host reports (see src/net/race.js).
 import * as THREE from 'three';
@@ -12,10 +14,11 @@ import { S, track, placeOnTrack, nearestIdx, at, latOf, wrap, samplesFor } from 
 import { spawn } from './particles.js';
 import { blip, boom, whoosh, cannonSound, clockSound, shieldSound, shieldPop, seekerSound } from './audio.js';
 import { game, events } from './game.js';
+import { pickKind, missileAccuracy } from './odds.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
-export const SLOW_FACTOR = 0.5, SLOW_SECS = 4.5, SHIELD_SECS = 10;
+export const SLOW_FACTOR = 0.5, SLOW_SECS = 4.5, SHIELD_SECS = 10, GUARD_SECS = 8, GUARD_ORBS = 3;
 
 const boxTex = canvasTex(128, 128, (g, w, h) => {
   const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#ff4fd8'); gr.addColorStop(1, '#4fc3ff');
@@ -57,38 +60,43 @@ export function buildItems(def) {
   for (const i of track.strips) pad(i, 0, track.W, 6);
 }
 
-// item odds by race position: leaders get defensive items, the back of the pack gets catch-up items
-//                missile nitro mine cannon clock shield seeker
-const ODDS = {
-  front: [0.22, 0.08, 0.28, 0.17, 0.00, 0.25, 0.00],
-  mid:   [0.25, 0.20, 0.13, 0.20, 0.07, 0.15, 0.00],
-  back:  [0.18, 0.28, 0.04, 0.12, 0.15, 0.05, 0.18],
-};
-const KINDS = ['missile', 'nitro', 'mine', 'cannon', 'clock', 'shield', 'seeker'];
+// the race situation around r, for the odds (distances in metres along the track)
 function pickItem(r) {
-  const n = game.racers.length, f = r.rank / Math.max(1, n - 1);
-  const w = f < 0.25 ? ODDS.front : f < 0.6 ? ODDS.mid : ODDS.back;
-  let x = Math.random() * w.reduce((a, b) => a + b);
-  for (let k = 0; k < w.length; k++) { x -= w[k]; if (x <= 0) return KINDS[k]; }
-  return 'missile';
+  const c = { rank: 0, n: 1, toLeader: 0, ahead: Infinity, behind: Infinity, incoming: missiles.some(M => M.target === r), clockBusy: !!game.slow, seekerBusy: missiles.some(M => M.kind === 'seeker'), last: r.lastItem };
+  for (const o of game.racers) {
+    if (o === r) continue;
+    const has = o.item || (o.rolling > 0 ? o.pending : null);
+    if (has === 'clock') c.clockBusy = true; else if (has === 'seeker') c.seekerBusy = true;
+    if (o.finished) continue;                  // only karts still racing count, also for the rank
+    const d = (o.progress - r.progress) * track.spacing;
+    c.n++;
+    if (d > 0) { c.rank++; c.ahead = Math.min(c.ahead, d); c.toLeader = Math.max(c.toLeader, d); } else c.behind = Math.min(c.behind, -d);
+  }
+  return (r.lastItem = pickKind(c));
 }
 function nitro(r) { r.boost = Math.max(r.boost, 2.2); r.nitro = 2.2; r.speed += 10; if (r === game.player) whoosh(); events.emit('nitro', r); }
 function shield(r) { r.shield = SHIELD_SECS; if (r === game.player) shieldSound(); events.emit('shield', r); }
+function guard(r) { r.guard = GUARD_SECS; r.orbs = GUARD_ORBS; if (r === game.player) { shieldSound(); whoosh(); } events.emit('shield', r); }
 export function startSlow(owner, t = SLOW_SECS) { game.slow = { owner, t }; clockSound(); events.emit('clock', owner); }
 export function useItem(r) {
+  if (game.state === 'race' && balls.some(B => B.owner === r)) {   // its bomb is rolling: set it off
+    if (game.net && game.net.client) game.net.boom(); else detonateBomb(r);
+    return;
+  }
   if (!r.item || r.rolling > 0 || game.state !== 'race') return;
   const it = r.item, net = game.net; r.item = null;
   if (net && net.client) {                  // online client: ask the host; effects on our own kart start at once
     net.useReq(it);
-    if (it === 'nitro') nitro(r); else if (it === 'shield') shield(r);
+    if (it === 'nitro') nitro(r); else if (it === 'shield') shield(r); else if (it === 'guard') guard(r);
     return;
   }
   if (it === 'missile') fireMissile(r);
   else if (it === 'nitro') nitro(r);
   else if (it === 'mine') dropMine(r);
-  else if (it === 'cannon') fireCannon(r);
+  else if (it === 'bomb') fireBomb(r);
   else if (it === 'clock') startSlow(r);
   else if (it === 'shield') shield(r);
+  else if (it === 'guard') guard(r);
   else if (it === 'seeker') fireSeeker(r);
   if (net) net.itemUsed(r, it);
 }
@@ -160,7 +168,12 @@ const ended = (P, size) => { if (game.net) game.net.ended(P, size); };
 
 // meshes, shared with the online clients that only draw what the host simulates
 export function makeProjMesh(kind) {
-  if (kind === 'ball') { const m = new THREE.Mesh(ballGeo, ballMat); m.castShadow = true; return m; }
+  if (kind === 'bomb') {                      // striped so it is easy to see it roll
+    const g = new THREE.Group(); g.rotation.order = 'YXZ';
+    const core = new THREE.Mesh(ballGeo, ballMat); core.castShadow = true; g.add(core);
+    for (const a of [0, Math.PI / 2]) { const band = new THREE.Mesh(bandGeo, bandMat); band.rotation.y = a; g.add(band); }
+    return g;
+  }
   if (kind === 'seeker') {
     const g = new THREE.Group();
     g.add(new THREE.Mesh(skBody, skMat));
@@ -185,8 +198,12 @@ export function makeProjMesh(kind) {
   return g;
 }
 // trail particles of a flying missile or seeker (host and clients)
-export function trailFx(kind, pos, ang, dt, m) {
+// (age in seconds: a missile sputters dark smoke once it is past half of its flight)
+export function trailFx(kind, pos, ang, dt, m, age = 0) {
   if (kind === 'seeker') { m.children[0].rotation.x += dt * 6; spawn(pos.x, pos.y, pos.z, rnd(1), rnd(1), rnd(1), Math.random() < 0.5 ? 0xb06aff : 0xf3d6ff, 0.35, 0.5, 0); }
+  else if (kind === 'missile' && age > MISSILE_LIFE / 2) {
+    if (Math.random() < 0.6) spawn(pos.x - Math.sin(ang), pos.y, pos.z - Math.cos(ang), rnd(1.2), 1, rnd(1.2), Math.random() < 0.3 ? 0xff7a00 : 0x444444, 0.35, 0.7, 2);
+  } else if (kind === 'bomb') { if (Math.random() < 0.5) spawn(pos.x, pos.y + 0.8, pos.z, rnd(1.5), 2, rnd(1.5), Math.random() < 0.5 ? 0xffd23f : 0xff7a00, 0.13, 0.35, 0); }
   else if (kind === 'missile') spawn(pos.x - Math.sin(ang) * 1, pos.y, pos.z - Math.cos(ang) * 1, rnd(0.5), 0.8, rnd(0.5), 0xbbbbbb, 0.3, 0.6, 2);
 }
 
@@ -197,6 +214,7 @@ const msNose = new THREE.ConeGeometry(0.22, 0.6, 10).rotateX(Math.PI / 2);
 const msFin = new THREE.BoxGeometry(0.9, 0.06, 0.35);
 const msWhite = new THREE.MeshStandardMaterial({ color: 0xf0f0f0 }), msRed = new THREE.MeshStandardMaterial({ color: 0xe8283a, emissive: 0x330000 });
 export const MISSILE_RANGE = 0.6;   // looks for a target up to this fraction of a lap ahead
+export const MISSILE_LIFE = 9;      // seconds of flight; from half of it on, it may miss (missileAccuracy in odds.js)
 function fireMissile(r) {
   let target = null, best = Infinity;
   for (const o of game.racers) {
@@ -208,7 +226,7 @@ function fireMissile(r) {
   scene.add(g);
   const fwd = dirOf(r.heading);
   const pos = r.pos.clone().addScaledVector(fwd, 3); pos.y = r.wy + 1;
-  const M = { m: g, pos, ang: r.heading, speed: Math.max(85, r.speed + 40), target, owner: r, life: 9, idx: r.idx, kind: 'missile', lock: 70, hover: 1 };
+  const M = { m: g, pos, ang: r.heading, speed: Math.max(85, r.speed + 40), target, owner: r, life: MISSILE_LIFE, idx: r.idx, kind: 'missile', lock: 70, hover: 1 };
   missiles.push(M); spawned(M);
   if (r === game.player) whoosh();
 }
@@ -246,19 +264,28 @@ export function updateMissiles(dt) {
     throughWarps(M);
     if (M.kind === 'seeker' && (!M.target || M.target.finished)) M.target = leaderFor(M.owner);
     let aim, close = false;
-    const tg = M.target;
-    if (tg && !tg.finished && tg.pos.distanceTo(_v2.set(M.pos.x, 0, M.pos.z)) < M.lock) { aim = tg.pos; close = true; }
-    else aim = S[(M.idx + 12) % N].p;        // follow the track until close to the target
+    const tg = M.target, dist = tg && !tg.finished ? tg.pos.distanceTo(_v2.set(M.pos.x, 0, M.pos.z)) : Infinity;
+    if (dist < M.lock) {
+      aim = tg.pos; close = true;
+      if (M.kind === 'missile') {              // locking on: a tired missile may miss and fly past, on the roomier side
+        if (M.miss === undefined) M.miss = Math.random() > missileAccuracy(1 - M.life / MISSILE_LIFE) ? tg : null;
+        // keep to the road until close (a straight line would cut bends into the wall), then go for the kart
+        const st = S[tg.idx], la = latAt(tg.idx, tg.pos), off = M.miss ? (la > 0 ? -5 : 5) : 0;
+        if (dist > 28) { const c = S[wrap(M.idx + samplesFor(16))]; aim = _v2.copy(c.p).addScaledVector(c.side, la + off); }
+        else if (M.miss) aim = _v2.copy(tg.pos).addScaledVector(st.side, off);
+        if (M.miss && dist < 8) M.target = null;
+      }
+    } else aim = S[(M.idx + 12) % N].p;        // follow the track until close to the target
     const want = Math.atan2(aim.x - M.pos.x, aim.z - M.pos.z);
     M.ang += clamp(angDiff(want, M.ang), -5 * dt, 5 * dt);
     M.pos.x += Math.sin(M.ang) * M.speed * dt; M.pos.z += Math.cos(M.ang) * M.speed * dt;
     const hy = M.kind === 'seeker' && close ? tg.wy + 1 : S[M.idx].p.y + M.hover;   // seekers dive on the target
     M.pos.y += (hy - M.pos.y) * Math.min(1, (M.kind === 'seeker' ? 4 : 10) * dt);
     M.m.position.copy(M.pos); M.m.rotation.y = M.ang;
-    trailFx(M.kind, M.pos, M.ang, dt, M.m);
+    trailFx(M.kind, M.pos, M.ang, dt, M.m, M.kind === 'missile' ? MISSILE_LIFE - M.life : 0);
     let hit = null;
     for (const o of game.racers) {
-      if (o === M.owner) continue;
+      if (o === M.owner || o === M.miss) continue;
       if (M.kind === 'seeker' && o !== M.target) continue;     // flies over everyone else
       if ((o.pos.x - M.pos.x) ** 2 + (o.pos.z - M.pos.z) ** 2 < 2.3 * 2.3 && Math.abs(o.wy + 1 - M.pos.y) < 3) { hit = o; break; }
     }
@@ -275,47 +302,54 @@ export function updateMissiles(dt) {
   }
 }
 
-// cannonballs: fired straight ahead, roll along the road, bounce off the walls twice
+// bombs: roll along the road by themselves; the owner steers them left and right across it
+// (input.aim) and sets them off with the item button. They also blow up on contact and at the end.
 export const balls = [];
-const ballGeo = new THREE.SphereGeometry(0.75, 16, 12), ballMat = new THREE.MeshStandardMaterial({ color: 0x1d1d22, metalness: 0.7, roughness: 0.35 });
-function fireCannon(r) {
-  const m = makeProjMesh('ball'); scene.add(m);
-  const fwd = dirOf(r.heading), pos = r.pos.clone().addScaledVector(fwd, 3.2); pos.y = r.wy + 0.75;
-  const B = { m, pos, ang: r.heading, speed: Math.max(95, r.speed + 50), owner: r, life: 3.5, age: 0, idx: r.idx, bounces: 2, hover: 0.75, kind: 'ball' };
+export const BOMB = { life: 6, blast: 6, steer: 0.6, aiSteer: 0.35 };   // seconds, metres, max angle to the road (human / AI)
+const ballGeo = new THREE.SphereGeometry(0.85, 16, 12), ballMat = new THREE.MeshStandardMaterial({ color: 0x1d1d22, metalness: 0.7, roughness: 0.35 });
+const bandGeo = new THREE.TorusGeometry(0.85, 0.09, 6, 24), bandMat = new THREE.MeshBasicMaterial({ color: 0xff7a00 });
+const latAt = (idx, pos) => (pos.x - S[idx].p.x) * S[idx].side.x + (pos.z - S[idx].p.z) * S[idx].side.z;
+function fireBomb(r) {
+  const m = makeProjMesh('bomb'); scene.add(m);
+  const fwd = dirOf(r.heading), pos = r.pos.clone().addScaledVector(fwd, 3.2); pos.y = r.wy + 0.85;
+  const B = { m, pos, ang: r.heading, speed: Math.max(62, r.speed + 22), owner: r, life: BOMB.life, age: 0, idx: r.idx, hover: 0.85, kind: 'bomb', aiErr: rnd(2.5) };
   balls.push(B); spawned(B);
   for (let k = 0; k < 12; k++) spawn(pos.x, pos.y + 0.3, pos.z, fwd.x * 8 + rnd(3), 1 + Math.random() * 2, fwd.z * 8 + rnd(3), 0x888888, 0.6, 0.6, 2);
   cannonSound(r === game.player ? 1 : Math.max(0, 1 - r.pos.distanceTo(game.player.pos) / 80));
 }
+// who steers it: people through their input (remote ones online too), AI karts towards the next kart ahead
+function bombAim(B) {
+  const r = B.owner;
+  if (r.remote || (r === game.player && !r.finished)) return clamp(r.input.aim || 0, -1, 1) * BOMB.steer;
+  let tg = null, best = 120 / track.spacing;
+  for (const o of game.racers) if (o !== r && !o.finished) { const d = wrap(o.idx - B.idx); if (d < best) { best = d; tg = o; } }
+  return tg ? clamp((latAt(tg.idx, tg.pos) + B.aiErr - latAt(B.idx, B.pos)) / 4, -1, 1) * BOMB.aiSteer : 0;
+}
+function blowUp(B) {
+  for (const o of game.racers) if (o !== B.owner && Math.abs(o.wy + 0.85 - B.pos.y) < 4 && Math.hypot(o.pos.x - B.pos.x, o.pos.z - B.pos.z) < BOMB.blast) hitRacer(o);
+  explode(B.pos, 1.5); ended(B, 1.5); scene.remove(B.m); balls.splice(balls.indexOf(B), 1);
+}
+export function detonateBomb(r) { const B = balls.find(b => b.owner === r && b.age > 0.25); if (B) blowUp(B); }
 export function updateBalls(dt) {
-  for (let i = balls.length - 1; i >= 0; i--) {
-    const B = balls[i]; B.life -= dt; B.age += dt;
+  for (const B of [...balls]) {
+    B.life -= dt; B.age += dt;
+    const want = S[wrap(B.idx + samplesFor(6))].h + bombAim(B);       // the road's direction, plus the steering
+    B.ang += clamp(angDiff(want, B.ang), -4 * dt, 4 * dt);
     B.pos.x += Math.sin(B.ang) * B.speed * dt; B.pos.z += Math.cos(B.ang) * B.speed * dt;
     B.idx = nearestIdx(B.pos, B.idx, 10, 60);
     throughWarps(B);
-    const s = S[B.idx], lat = _v.set(B.pos.x - s.p.x, 0, B.pos.z - s.p.z).dot(s.side), lim = track.W / 2 - 0.6;
-    let gone = B.life <= 0 || track.gap[B.idx];
-    if (Math.abs(lat) > lim) {                         // wall: bounce back into the road
-      if (B.bounces-- > 0) {
-        B.ang = 2 * s.h - B.ang; B.speed *= 0.85;      // mirror the heading about the road direction
-        const back = (Math.abs(lat) - lim) * Math.sign(lat);
-        B.pos.x -= s.side.x * back * 2; B.pos.z -= s.side.z * back * 2;
-        bumpFx(B.pos);
-      } else gone = true;
+    const s = S[B.idx], lat = latAt(B.idx, B.pos), lim = track.W / 2 - 1;
+    if (Math.abs(lat) > lim) {                         // rolls along the wall
+      const back = (Math.abs(lat) - lim) * Math.sign(lat);
+      B.pos.x -= s.side.x * back; B.pos.z -= s.side.z * back;
     }
-    B.pos.y = s.p.y + B.hover + Math.abs(Math.sin(B.age * 9)) * 0.25;
-    B.m.position.copy(B.pos); B.m.rotation.x += B.speed * dt / 0.75;
-    let hit = null;
-    for (const o of game.racers) {
-      if (o === B.owner && B.age < 0.6) continue;       // its own shooter is safe until it bounces back
-      if ((o.pos.x - B.pos.x) ** 2 + (o.pos.z - B.pos.z) ** 2 < 2.2 * 2.2 && Math.abs(o.wy + 0.75 - B.pos.y) < 2.5) { hit = o; break; }
-    }
-    if (hit || gone) {
-      if (hit) hitRacer(hit);
-      explode(B.pos, hit ? 1 : 0.6); ended(B, hit ? 1 : 0.6); scene.remove(B.m); balls.splice(i, 1);
-    }
+    B.pos.y = s.p.y + B.hover;                         // flies straight over gaps
+    B.m.position.copy(B.pos); B.m.rotation.y = B.ang; B.m.rotation.x += B.speed * dt / 0.85;
+    trailFx('bomb', B.pos, B.ang, dt, B.m);
+    const hit = game.racers.some(o => o !== B.owner && (o.pos.x - B.pos.x) ** 2 + (o.pos.z - B.pos.z) ** 2 < 2.4 * 2.4 && Math.abs(o.wy + 0.85 - B.pos.y) < 2.5);
+    if (hit || B.life <= 0) blowUp(B);
   }
 }
-function bumpFx(p) { for (let k = 0; k < 10; k++) spawn(p.x, p.y, p.z, rnd(6), 2 + Math.random() * 3, rnd(6), 0xffe066, 0.12, 0.35, 0, 12); }
 
 // mines
 export const mines = [];
@@ -344,11 +378,17 @@ export function updateMines(dt) {
   }
 }
 
+// one hit's worth of protection is gone: an orb of the guard first, else the shield
+function useUp(r) { if (r.orbs > 0) { if (--r.orbs === 0) r.guard = 0; } else r.shield = 0; }
+// returns false if r can't be hit right now (already spinning, or just hit)
 export function hitRacer(r) {
-  if (r.spin > 0 || r.hitCd > 0) return;
-  const pop = r.shield > 0;
+  if (r.spin > 0 || r.hitCd > 0) return false;
+  takeHit(r, r.orbs > 0 || r.shield > 0);
+  return true;
+}
+function takeHit(r, pop) {
   if (r.remote) {                       // online host: the victim's own computer spins its kart out
-    if (pop) r.shield = 0;
+    if (pop) useUp(r);
     r.hitCd = pop ? 0.5 : 2;
     hitFx(r, pop);
     if (game.net) game.net.hit(r, pop);
@@ -356,6 +396,14 @@ export function hitRacer(r) {
   }
   applyHit(r, pop);
   if (game.net && game.net.host) game.net.hit(r, pop);
+}
+// orbit guards: touching another kart crashes it and costs an orb (single-player and online host)
+export function updateGuards() {
+  for (const r of game.racers) for (const o of game.racers) {
+    if (!(r.orbs > 0) || r.spin > 0 || r.finished) break;
+    if (o === r || o.finished || Math.abs(o.wy - r.wy) > 2.5 || Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z) > 3.9) continue;
+    if (hitRacer(o)) takeHit(r, true);
+  }
 }
 // shield burst (pop) for a kart we only draw
 export function hitFx(r, pop) {
@@ -366,7 +414,7 @@ export function hitFx(r, pop) {
 // the hit itself on a kart simulated here: the shield takes it, or the kart spins out
 export function applyHit(r, pop) {
   if (pop) {
-    r.shield = 0; r.hitCd = 0.5;
+    useUp(r); r.hitCd = 0.5;
     hitFx(r, true);
     events.emit('shieldpop', r);
     return;
@@ -385,7 +433,7 @@ export function explode(p, size = 1) {
   if (d < 60) { game.shake = Math.max(game.shake, 0.5 * (1 - d / 60)); boom(1 - d / 60); }
 }
 
-// remove missiles, cannonballs and mines, end the clock, show every item box again (race restart)
+// remove missiles, bombs and mines, end the clock, show every item box again (race restart)
 export function resetItems() {
   for (const M of missiles) scene.remove(M.m);
   missiles.length = 0;

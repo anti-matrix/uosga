@@ -6,7 +6,7 @@ import { N } from '../config.js';
 import { angDiff } from '../utils.js';
 import { S, track, groundAt } from '../track.js';
 import { racerVisuals } from '../racer.js';
-import { F } from './protocol.js';
+import { F, orbsOf } from './protocol.js';
 
 const MAX_EXTRAP = 250;   // ms of extrapolation when updates are late
 const JUMP = 15;          // metres: a bigger step between two states is a teleport (portal, respawn), not motion
@@ -60,7 +60,7 @@ export function applyKart(r, s, dt, keepShield) {
   r.spin = f & F.SPIN ? 0.3 : 0;
   r.air = !!(f & F.AIR);
   r.scrape = f & F.SCRAPE ? 1 : 0;
-  if (!keepShield) r.shield = f & F.SHIELD ? 3 : 0;
+  if (!keepShield) { r.shield = f & F.SHIELD ? 3 : 0; r.orbs = orbsOf(f); r.guard = r.orbs ? 3 : 0; }
   r.lap = s.lap; r.idx = Math.max(0, Math.min(N - 1, s.idx | 0));
   r.input.steer = s.steer;
   const solid = !track.gap[r.idx] && !track.hidden[r.idx];

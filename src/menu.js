@@ -38,7 +38,7 @@ const bar = v => '▮'.repeat(v) + '▯'.repeat(10 - v);
 function titleScreen() {
   return {
     title: 'UOSGA', cls: 'title',
-    text: '<div class="tag">Arcade kart racing · 5 tracks</div>',
+    text: '<div class="tag">Arcade kart racing · 5 tracks</div><div class="hintline">Press <b>Tab</b> during a race to show the controls.</div>',
     items: [
       { label: 'Race', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
       ...(extra.online ? [{ label: 'Online', run: () => show('online') }] : []),
@@ -90,7 +90,7 @@ function tracksScreen() {
 
 function mainScreen() {
   return {
-    title: 'Paused', text: `<b>${esc(track.def.name)}</b> · ${MODE_NAME[settings.mode]} · lap ${Math.max(1, Math.min(game.player.lap, track.laps))}/${track.laps}`,
+    title: 'Paused', text: `<b>${esc(track.def.name)}</b> · ${MODE_NAME[settings.mode]} · lap ${Math.max(1, Math.min(game.player.lap, track.laps))}/${track.laps}<div class="hintline">Press <b>Tab</b> while racing to show or hide the controls.</div>`,
     items: [
       { label: 'Resume', run: closeMenu },
       { label: 'Restart', run: () => { closeMenu(); hooks.restart(); } },
@@ -125,6 +125,9 @@ function controlsScreen() {
         <tr><td>Steer</td><td>A, D / ←, → · left stick or D-pad</td></tr>
         <tr><td>Drift</td><td>Space / Shift · RB or LB</td></tr>
         <tr><td>Use item</td><td>E · X or Y</td></tr>
+        <tr><td>Steer a rolling bomb</td><td>the pair you don't drive with (← → or A, D) · right stick</td></tr>
+        <tr><td>Blow up your bomb</td><td>E · X or Y</td></tr>
+        <tr><td>Show controls in a race</td><td>Tab</td></tr>
         <tr><td>Pause</td><td>Esc / P · Start</td></tr>
         <tr><td>Back to track</td><td>R · Back / Select</td></tr>
         <tr><td>Mute</td><td>M</td></tr>

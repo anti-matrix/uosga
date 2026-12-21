@@ -9,10 +9,11 @@ import { buildFeatures, updateFeatures, resetFeatures } from './obstacles.js';
 import { game, events } from './game.js';
 import { createRacers, resetRacers, updateRacer, tickItemRoll, kartCollisions, respawn, rankRacers, defaultSetup, onlineSetup } from './racer.js';
 import { aiInput } from './ai.js';
-import { useItem, resetItems, buildItems, updateBoxesAndPads, updateMissiles, updateMines, updateBalls, updateSlow, timeScale } from './items.js';
+import { useItem, resetItems, buildItems, updateBoxesAndPads, updateMissiles, updateMines, updateBalls, updateGuards, updateSlow, timeScale, balls } from './items.js';
 import { updateParts, clearParts } from './particles.js';
 import { clearSkids } from './effects.js';
-import { pollInput, pressed, applySlot } from './input.js';
+import { pollInput, pressed, applySlot, setAiming } from './input.js';
+import { $ } from './utils.js';
 import { updateRumble } from './rumble.js';
 import { initMenu, menuOpen, menuScreen, openMenu, updateMenu, refreshMenu, refreshScreen, closeMenu } from './menu.js';
 import { blip, updateAudio, toggleMute, fanfare, podiumJingle, loseJingle, warpSound, landSound, bumpSound, slipSound, fallSound, jumpSound } from './audio.js';
@@ -51,6 +52,7 @@ function startTrack(i, title = false, online = null) {
   resetItems(); clearParts(); clearSkids(); stopConfetti();
   titleBg = title; titleT = 0;
   if (!title) fade.classList.remove('on');
+  $('help').classList.remove('show');
   if (online) onlineSetup(online); else defaultSetup();
   game.aiMode = online ? online.lvl : null; game.bandRef = null;
   buildTrack(def, theme, i);
@@ -112,6 +114,7 @@ function handleGlobalInput() {
   if (pressed('mute')) toggleMute();
   if (menuOpen()) { updateMenu(); return; }
   if (game.state === 'menu') return;
+  if (pressed('help')) $('help').classList.toggle('show');
   if (game.net) {                 // online: no pausing and no restart; the overlay keeps the race running
     if (pressed('pause')) openMenu(player.finished && result ? 'netresults' : 'netpause', false);
     else if (pressed('reset') && !player.finished) respawn(player);
@@ -140,8 +143,9 @@ function simulate(dt, t) {
 
   rankRacers();
   // the time clock: everyone but its owner runs slower (the race clock itself is unaffected)
+  setAiming(balls.some(b => b.owner === player));
   if (player.finished) { aiInput(player, dt * timeScale(player)); player.input.use = false; } else applySlot(0, player.input);
-  if (net && menuOpen()) Object.assign(player.input, { throttle: 0, steer: 0, drift: false, use: false });   // overlay open online
+  if (net && menuOpen()) Object.assign(player.input, { throttle: 0, steer: 0, drift: false, use: false, aim: 0 });   // overlay open online
   for (const r of racers) if (!r.isPlayer && !r.remote) aiInput(r, dt * timeScale(r));
 
   for (const r of racers) {
@@ -160,6 +164,7 @@ function simulate(dt, t) {
     updateMissiles(dt);
     updateMines(dt);
     updateBalls(dt);
+    updateGuards();
   }
   updateSlow(dt);
   updateParts(dt);

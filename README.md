@@ -109,18 +109,20 @@ are shortcuts.
 
 ## Items
 
-Drive through a **?** box to roll an item. The further back you are, the better your odds of a
-catch-up item.
+Drive through a **?** box to roll an item. Nitro is always the most likely
+item. The rest depends on the race: leaders get shields and mines, the back of the pack gets catch-up
+items, and you won't be handed a missile with nobody in reach.
 
 | Item | What it does |
 |---|---|
-| **Missile** | Follows the track, then homes in on the next kart ahead, from up to 60% of a lap away |
+| **Missile** | Follows the track, then homes in on the next kart ahead. A sure hit in the first half of its flight, less and less accurate after that |
 | **Nitro tank** | A big boost with blue nitrous flames |
 | **Mine** | Dropped behind you. Armed after half a second |
-| **Cannonball** | Fires straight where your kart points and bounces off walls twice. It can hit you on the way back |
+| **Bomb** | Rolls along the road while you steer it, with the steering keys you don't drive with (← → or A, D) or the right stick. Press the item button again to blow it up |
 | **Time clock** | Everyone except you runs at half speed for 4.5 seconds |
 | **Shield** | A bubble that absorbs the next hit, for 10 seconds |
-| **Seeker** | Back of the pack only. Flies over everyone to the leader and blasts the karts around them |
+| **Orbit guard** | Three spiked orbs whirl around you for 8 seconds. Each one blocks a hit or crashes a kart it touches |
+| **Seeker** | Mostly for the back of the pack. Flies over everyone to the leader and blasts the karts around them |
 
 ---
 
@@ -194,7 +196,7 @@ flowchart LR
     B --> C[AI decides<br/>per kart]
     C --> D[Physics<br/>time clock scales dt]
     D --> E[Collisions<br/>karts, hazards]
-    E --> F[Items<br/>missiles, balls, mines]
+    E --> F[Items<br/>missiles, bombs, mines]
     F --> G[Particles,<br/>scenery, camera]
     G --> H[HUD, audio,<br/>rumble]
     H --> I[Render]
@@ -212,6 +214,8 @@ flowchart LR
 | Steer | A, D / ←, → | Left stick or D-pad |
 | Drift (hold, release for turbo) | Space / Shift | RB or LB |
 | Use item | E | X or Y |
+| Steer a rolling bomb | the pair you don't drive with (← → or A, D) | Right stick |
+| Show controls in a race | Tab | pause menu → Controls |
 | Back to track | R | Back / Select |
 | Pause menu | Esc / P | Start |
 | Restart after the race | Enter | Start |
@@ -239,6 +243,7 @@ src/
   racer.js          physics, laps, grid, ranking
   ai.js             AI driving and item use
   items.js          item boxes, boost pads and every item
+  odds.js           what an item box gives, by race situation
   icons.js          item icons drawn on a canvas
   input.js          devices, slots, keyboard
   gamepad.js        pad reading, deadzone, custom layouts, remap

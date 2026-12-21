@@ -66,6 +66,8 @@ export function readPad(gp) {
   return L ? readCustom(gp, L) : readStandard(gp);
 }
 
+// right stick, left/right: steers a rolling bomb (+1 = left)
+const rightStick = gp => { const x = shapeStick(gp.axes[2] || 0, gp.axes[3] || 0)[0]; return x ? -x : 0; };
 function readStandard(gp) {
   const b = gp.buttons, P = i => !!(b[i] && b[i].pressed), V = i => btnVal(b[i]);
   const [sx, sy] = shapeStick(gp.axes[0] || 0, gp.axes[1] || 0);
@@ -81,7 +83,7 @@ function readStandard(gp) {
     reset: P(BTN.BACK), mute: false,
     up: P(BTN.UP) || sy < -NAV_THRESHOLD, down: P(BTN.DOWN) || sy > NAV_THRESHOLD,
     left: P(BTN.LEFT) || sx < -NAV_THRESHOLD, right: P(BTN.RIGHT) || sx > NAV_THRESHOLD,
-    ok: P(BTN.A), back: P(BTN.B),
+    ok: P(BTN.A), back: P(BTN.B), aim: rightStick(gp),
   };
 }
 
@@ -95,7 +97,7 @@ function readCustom(gp, L) {
     pause: on('pause'), start: on('pause'),
     reset: on('reset'), mute: false,
     up: on('menuUp'), down: on('menuDown'), left: sl > NAV_THRESHOLD, right: sr > NAV_THRESHOLD,
-    ok: on('gas'), back: on('brake'),
+    ok: on('gas'), back: on('brake'), aim: gp.mapping === 'standard' ? rightStick(gp) : 0,
   };
 }
 

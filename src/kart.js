@@ -128,6 +128,17 @@ export function makeKart(color, suit, number = 1) {
   // shield bubble (shown while the shield item is up)
   const shield = new THREE.Mesh(new THREE.SphereGeometry(2.6, 24, 16), new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
   shield.position.y = 1.0; shield.visible = false; g.add(shield);
-  g.userData = { body, wheels, fronts, exhaust, flames, blob, shield };
+  // orbit guard: three glowing spiked orbs (racer.js moves them, one disappears per hit)
+  const guard = new THREE.Group(); guard.position.y = 1.0; guard.visible = false; g.add(guard);
+  const orbMat = new THREE.MeshStandardMaterial({ color: 0x3dffb0, emissive: 0x12b070, emissiveIntensity: 1, roughness: 0.3 }), spikeMat = new THREE.MeshBasicMaterial({ color: 0xeaffd0 });
+  for (let k = 0; k < 3; k++) {
+    const orb = new THREE.Group(); orb.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), orbMat));
+    for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.4, 6), spikeMat);
+      sp.position.set(x * 0.52, y * 0.52, z * 0.52); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y, z)); orb.add(sp);
+    }
+    guard.add(orb);
+  }
+  g.userData = { body, wheels, fronts, exhaust, flames, blob, shield, guard };
   return g;
 }

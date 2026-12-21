@@ -55,7 +55,7 @@ export const PLAYER_KART = 5, PLAYER_MAX = 44;   // human karts always use PLAYE
 
 // ---- online (src/net) ----
 // proto: bump when the network protocol changes; peers with another version are refused.
-export const NET = { proto: 1, maxRacers: 8, sendHz: 20, interpMs: 100, peerPrefix: 'uosga-' };
+export const NET = { proto: 2, maxRacers: 8, sendHz: 20, interpMs: 100, peerPrefix: 'uosga-' };
 // WebRTC ICE servers: Google's public STUN, plus an optional fixed TURN server from Vite env vars
 // (VITE_TURN_URL may list several URLs separated by commas; these end up readable in the bundle).
 // Without them the game asks TURN_API (the Vercel function api/turn.js) for short-lived TURN

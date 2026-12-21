@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { N } from './config.js';
 import { angDiff, clamp, rnd } from './utils.js';
 import { S, track, wrap, samplesFor } from './track.js';
-import { itemBoxes, useItem, missiles, MISSILE_RANGE } from './items.js';
+import { itemBoxes, useItem, missiles, balls } from './items.js';
 import { dangersAhead, shortcuts } from './obstacles.js';
 import { aiBase, aiProfile } from './racer.js';
 import { game } from './game.js';
@@ -68,21 +68,20 @@ export function aiInput(r, dt) {
     const dp = ((game.bandRef || player).progress - r.progress) / k;       // rubber-banding (in original samples)
     r.maxSpeed = aiBase(r) + clamp(dp / 60, P.band[0], P.band[1]);
   }
-  if (r.item && r.rolling <= 0) {
+  if (r.item && r.rolling <= 0 && !balls.some(b => b.owner === r)) {   // (using an item would set off its own rolling bomb)
     r.itemTimer -= dt;
     if (r.itemTimer <= 0) {
       const ahead = o => o.progress - r.progress, late = r.itemTimer < -6;   // holding it too long: just use it
+      const inFront = (a, b) => racers.some(o => { const d = ahead(o) * track.spacing; return o !== r && !o.finished && d > a && d < b; });   // someone a to b metres ahead
+      const threat = missiles.some(m => m.target === r) || balls.some(b => b.owner !== r && wrap(r.idx - b.idx) < samplesFor(35));
       let go = true;
       if (r.item === 'mine') go = racers.some(o => o !== r && -ahead(o) > 0 && -ahead(o) < 50 * k) || late;
       else if (r.item === 'nitro') go = bend < 0.25;
-      else if (r.item === 'missile') go = racers.some(o => o !== r && ahead(o) > 0 && ahead(o) < N * MISSILE_RANGE);
-      else if (r.item === 'cannon') go = racers.some(o => {                // someone roughly where the nose points
-        if (o === r || ahead(o) <= 0) return false;
-        const dx = o.pos.x - r.pos.x, dz = o.pos.z - r.pos.z, d = Math.hypot(dx, dz);
-        return d < 90 && Math.abs(angDiff(Math.atan2(dx, dz), r.heading)) < Math.max(0.06, 2.5 / d);
-      }) || late;
-      else if (r.item === 'shield') go = missiles.some(m => m.target === r) || late;   // raise it when something is coming
-      else if (r.item === 'seeker') go = r.rank > 0;
+      else if (r.item === 'missile') go = inFront(0, 255) || late;      // close enough for a sure hit
+      else if (r.item === 'bomb') go = inFront(8, 90) || late;
+      else if (r.item === 'guard') go = threat || racers.some(o => o !== r && !o.finished && Math.abs(ahead(o)) * track.spacing < 14) || late;
+      else if (r.item === 'shield') go = threat || late;   // raise it when something is coming
+      else if (r.item === 'seeker') go = r.rank > 0 || late;
       else if (r.item === 'clock') go = !game.slow;
       if (go) useItem(r);
     }

@@ -1,7 +1,7 @@
 // ================= ITEM ICONS =================
 // HUD icons for every item, drawn on a canvas once and turned into data URLs (no image files).
-export const ITEMS = ['missile', 'nitro', 'mine', 'cannon', 'clock', 'shield', 'seeker'];
-export const ITEM_NAME = { missile: 'Missile', nitro: 'Nitro tank', mine: 'Mine', cannon: 'Cannonball', clock: 'Time clock', shield: 'Shield', seeker: 'Seeker' };
+export const ITEMS = ['missile', 'nitro', 'mine', 'bomb', 'clock', 'shield', 'guard', 'seeker'];
+export const ITEM_NAME = { missile: 'Missile', nitro: 'Nitro tank', mine: 'Mine', bomb: 'Bomb', clock: 'Time clock', shield: 'Shield', guard: 'Orbit guard', seeker: 'Seeker' };
 
 const S = 128;
 function icon(draw) {
@@ -40,12 +40,12 @@ export const ICONS = {
     ring(g, 64, 70, 34, '#26262b'); ring(g, 64, 70, 34, shine(g, 64, 70, 34));
     ring(g, 64, 40, 8, '#ff2020', '#111', 3);
   }),
-  // cannonball with speed lines
-  cannon: icon(g => {
-    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 6;
-    for (const [y, l] of [[46, 30], [64, 40], [82, 30]]) { g.beginPath(); g.moveTo(10, y); g.lineTo(10 + l, y); g.stroke(); }
-    ring(g, 76, 64, 36, '#1d1d22'); ring(g, 76, 64, 36, shine(g, 76, 64, 36));
-    g.fillStyle = '#ffb020'; ring(g, 100, 34, 6, '#ffb020');
+  // bomb with an orange band and steering arrows on both sides
+  bomb: icon(g => {
+    ring(g, 64, 66, 34, '#1d1d22'); ring(g, 64, 66, 34, shine(g, 64, 66, 34));
+    g.strokeStyle = '#ff7a00'; g.lineWidth = 8; g.beginPath(); g.ellipse(64, 66, 12, 32, 0, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#d9c39a'; g.lineWidth = 5; g.beginPath(); g.moveTo(64, 32); g.quadraticCurveTo(66, 16, 82, 18); g.stroke(); ring(g, 85, 18, 7, '#ffd23f', '#ff7a00', 3);
+    g.fillStyle = '#fff'; for (const d of [-1, 1]) { g.beginPath(); g.moveTo(64 + d * 60, 66); g.lineTo(64 + d * 42, 52); g.lineTo(64 + d * 42, 80); g.fill(); }
   }),
   // stopwatch with a slowed (blue) sweep
   clock: icon(g => {
@@ -65,6 +65,16 @@ export const ICONS = {
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const cx = x * 20 + (y % 2) * 10 - 6, cy = y * 17; g.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6; g.lineTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10); } g.closePath(); g.stroke(); }
     g.restore();
     ring(g, 44, 42, 10, 'rgba(255,255,255,.7)');
+  }),
+  // orbit guard: three spiked orbs on a ring
+  guard: icon(g => {
+    g.strokeStyle = 'rgba(61,255,176,.55)'; g.lineWidth = 8; g.beginPath(); g.arc(64, 66, 40, 0, Math.PI * 2); g.stroke();
+    ring(g, 64, 66, 14, '#ff7a00', '#fff', 4);
+    for (let k = 0; k < 3; k++) {
+      const a = k / 3 * Math.PI * 2 - Math.PI / 2, x = 64 + Math.cos(a) * 40, y = 66 + Math.sin(a) * 40;
+      g.fillStyle = '#eaffd0'; for (let j = 0; j < 8; j++) { const b = j / 8 * Math.PI * 2; g.beginPath(); g.moveTo(x + Math.cos(b) * 24, y + Math.sin(b) * 24); g.lineTo(x + Math.cos(b + 0.4) * 13, y + Math.sin(b + 0.4) * 13); g.lineTo(x + Math.cos(b - 0.4) * 13, y + Math.sin(b - 0.4) * 13); g.fill(); }
+      ring(g, x, y, 15, '#22d692'); ring(g, x, y, 15, shine(g, x, y, 15));
+    }
   }),
   // seeker: glowing purple orb with wings and a target reticle
   seeker: icon(g => {

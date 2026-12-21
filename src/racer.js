@@ -16,7 +16,7 @@ import { showMsg } from './hud.js';
 import { game, events } from './game.js';
 
 const _v = new THREE.Vector3(), _v3 = new THREE.Vector3();
-const IDLE = { throttle: 0, steer: 0, drift: false, use: false };
+const IDLE = { throttle: 0, steer: 0, drift: false, use: false, aim: 0 };
 
 export class Racer {
   constructor(name, color, suit, isPlayer, baseMax, number) {
@@ -26,7 +26,7 @@ export class Racer {
       human: false,    // online: a person (local or remote) rather than an AI kart
       mesh: makeKart(color, suit, number), pos: new THREE.Vector3(),
       // written by input.js (player) or ai.js; game logic never knows which device is used
-      input: { throttle: 0, steer: 0, drift: false, use: false }
+      input: { throttle: 0, steer: 0, drift: false, use: false, aim: 0 }   // aim: steers a rolling bomb
     });
     this.mesh.rotation.order = 'YXZ';
     this.reset();
@@ -40,7 +40,7 @@ export class Racer {
       boost: 0, spin: 0, drift: 0, driftCharge: 0, y: 0, wy: 0, vy: 0, air: false, pitch: 0,
       scrape: 0, lat: 0, turn: 0, bumpCd: 0, skidT: 0,
       finished: false, finishTime: 0, rank: 0, aiTimer: 0, aiLat: 0, hitCd: 0, aiShortcut: false,
-      lapStart: 0, lapTimes: [], shield: 0, nitro: 0,
+      lapStart: 0, lapTimes: [], shield: 0, nitro: 0, guard: 0, orbs: 0, lastItem: null,
     });
     Object.assign(this.input, IDLE);
     this.mesh.userData.body.rotation.set(0, 0, 0);
@@ -156,7 +156,7 @@ export function updateRacer(r, dt) {
   const player = game.player;
   const live = game.state === 'race' && r.spin <= 0;
   const inp = live ? r.input : IDLE;
-  const max = r.maxSpeed * (r.boost > 0 ? 1.45 : 1);
+  const max = r.maxSpeed * (r.boost > 0 ? 1.45 : r.orbs > 0 ? 1.05 : 1);   // the guard adds a little speed, to go and hit someone
   const onIce = !!track.ice[r.idx] && !r.air;
   r.hitCd -= dt;
 
@@ -260,6 +260,18 @@ export function racerVisuals(r, dt, gy, steer, throttle) {
   if (r.shield > 0) r.shield -= dt;
   ud.shield.visible = r.shield > 0 && (r.shield > 2 || Math.sin(r.shield * 20) > 0);   // blinks before it runs out
   if (ud.shield.visible) { const k = 1 + Math.sin(performance.now() / 120) * 0.04; ud.shield.scale.set(k, k, k); ud.shield.rotation.y += dt; }
+  if (r.guard > 0 && (r.guard -= dt) <= 0) r.orbs = 0;
+  ud.guard.visible = r.orbs > 0;
+  if (r.orbs > 0) {                                  // orbs whirl round the kart, evenly spread; blink before they run out
+    const on = r.guard > 2 || Math.sin(r.guard * 20) > 0;
+    ud.guard.rotation.y += 11 * dt;
+    ud.guard.children.forEach((o, k) => {
+      o.visible = on && k < r.orbs;
+      const a = k / r.orbs * Math.PI * 2; o.position.set(Math.sin(a) * 2.9, Math.sin(ud.guard.rotation.y * 0.7 + k * 2) * 0.35, Math.cos(a) * 2.9);
+      o.rotation.x += 9 * dt;
+      if (o.visible && Math.random() < 0.6) { const w = a + ud.guard.rotation.y + r.heading; spawn(r.pos.x + Math.sin(w) * 2.9, r.wy + 1 + o.position.y, r.pos.z + Math.cos(w) * 2.9, 0, 0.3, 0, Math.random() < 0.5 ? 0x3dffb0 : 0xeaffd0, 0.3, 0.28, 0); }
+    });
+  }
   ud.blob.visible = Number.isFinite(gy);
   if (ud.blob.visible) { ud.blob.position.y = gy - r.wy + 0.05; const k = clamp(1 - r.y / 8, 0.2, 1); ud.blob.scale.set(k, 1, k); ud.blob.material.opacity = k; }
 

@@ -2,7 +2,8 @@
 import { ICONS, ITEMS } from './icons.js';
 import { $, clamp } from './utils.js';
 import { S, track } from './track.js';
-import { missiles } from './items.js';
+import { missiles, balls } from './items.js';
+import { aimLabel } from './input.js';
 import { game } from './game.js';
 
 export const ordinal = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
@@ -59,11 +60,18 @@ export function updateHUD() {
   setIcon(player.rolling > 0 ? ITEMS[Math.floor(performance.now() / 70) % ITEMS.length] : player.item);
   const slowed = game.slow && game.slow.owner !== player, mine = game.slow && game.slow.owner === player;
   $('slowfx').className = slowed ? 'on' : mine ? 'mine' : '';
-  $('shieldTag').style.display = player.shield > 0 ? 'block' : 'none';
+  $('shieldTag').style.display = player.shield > 0 || player.orbs > 0 ? 'block' : 'none';
+  $('shieldTag').textContent = player.orbs > 0 ? `GUARD ${'●'.repeat(player.orbs)}` : 'SHIELD';
   const st = $('slowTag');
   if (slowed || mine) { st.className = mine ? 'mine' : 'on'; st.innerHTML = `<img src="${ICONS.clock}" alt="">${mine ? 'TIME SLOW' : 'SLOWED'} ${game.slow.t.toFixed(1)}s`; }
   else st.className = '';
-  $('warn').style.display = missiles.some(m => m.target === player) ? 'block' : 'none';
+  // only while it is still coming (one that missed is already past)
+  const coming = (P, d) => { const dx = player.pos.x - P.pos.x, dz = player.pos.z - P.pos.z; return dx * Math.sin(P.ang) + dz * Math.cos(P.ang) > 0 && Math.hypot(dx, dz) < d; };
+  const warn = missiles.some(m => m.target === player && coming(m, Infinity)) ? '⚠ MISSILE LOCKED ON YOU' : balls.some(b => b.owner !== player && coming(b, 45)) ? '⚠ BOMB BEHIND YOU' : '';
+  $('warn').textContent = warn; $('warn').style.display = warn ? 'block' : 'none';
+  const bomb = !player.finished && balls.some(b => b.owner === player);
+  $('bombTag').style.display = bomb ? 'block' : 'none';
+  if (bomb) $('bombTag').textContent = `BOMB: ${aimLabel()} steer · item button blows it up`;
 
   mctx.clearRect(0, 0, 300, 300);
   mctx.lineJoin = 'round';
@@ -73,6 +81,7 @@ export function updateHUD() {
   mctx.fillStyle = '#111'; mctx.fillRect(mx(S[0].p.x) - 5, mz(S[0].p.z) - 5, 10, 10);
   for (const p of portals) { mctx.fillStyle = '#b06aff'; mctx.beginPath(); mctx.arc(mx(p.x), mz(p.z), 6, 0, 7); mctx.fill(); }
   for (const m of missiles) { mctx.fillStyle = m.kind === 'seeker' ? '#b06aff' : '#ff2020'; mctx.beginPath(); mctx.arc(mx(m.pos.x), mz(m.pos.z), 4, 0, 7); mctx.fill(); }
+  for (const b of balls) { mctx.fillStyle = '#ff7a00'; mctx.beginPath(); mctx.arc(mx(b.pos.x), mz(b.pos.z), 5, 0, 7); mctx.fill(); }
   for (const r of racers) {
     mctx.fillStyle = hex(r.color); mctx.strokeStyle = '#fff'; mctx.lineWidth = r.isPlayer ? 4 : 2;
     mctx.beginPath(); mctx.arc(mx(r.pos.x), mz(r.pos.z), r.isPlayer ? 9 : 7, 0, 7); mctx.fill(); mctx.stroke();
