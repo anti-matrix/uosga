@@ -4,6 +4,7 @@
 // glows on boost), flames (meshes shown while boosting).
 import * as THREE from 'three';
 import { canvasTex } from './utils.js';
+import { BADGE, logoTex } from './logo.js';
 
 const hex = c => '#' + new THREE.Color(c).getHexString();
 
@@ -28,6 +29,15 @@ function stripeTex(color) {
     g.fillStyle = hex(color); g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffffff'; g.fillRect(0, h * 0.38, w, h * 0.1); g.fillRect(0, h * 0.54, w, h * 0.1);
     g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, h - 6, w, 6);
+  });
+}
+// rear flap: kart colour, white stripe, the U badge in the middle
+function flapTex(color) {
+  return logoTex(BADGE, 512, 128, (g, w, h, put) => {
+    g.fillStyle = hex(color); g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff'; g.fillRect(0, h * 0.42, w, h * 0.16);
+    g.fillStyle = hex(color); g.fillRect(w / 2 - 74, 0, 148, h);
+    put(w / 2 - 60, 4, 120);
   });
 }
 function helmetTex(color, suit) {
@@ -77,6 +87,9 @@ export function makeKart(color, suit, number = 1) {
   for (const sx of [0.62, -0.62]) add(new THREE.BoxGeometry(0.1, 0.62, 0.12), dark, sx, 1.05, -1.42);
   add(new THREE.BoxGeometry(2.2, 0.1, 0.62), new THREE.MeshStandardMaterial({ map: stripeTex(color), roughness: 0.4 }), 0, 1.4, -1.46);
   for (const sx of [1, -1]) add(new THREE.BoxGeometry(0.06, 0.45, 0.72), paint, sx * 1.12, 1.34, -1.46);
+  // upright flap on the wing's trailing edge, facing the chase camera
+  const ft = flapTex(color), flapM = new THREE.MeshStandardMaterial({ map: ft, roughness: 0.4, emissive: 0xffffff, emissiveMap: ft, emissiveIntensity: 0.3 });
+  add(new THREE.BoxGeometry(2.16, 0.54, 0.05), [paint, paint, paint, paint, paint, flapM], 0, 1.68, -1.7).rotation.x = 0.2;
   // engine, exhausts, rear bumper
   add(new THREE.BoxGeometry(0.95, 0.55, 0.7), M(0x3a3a40, 0.4, 0.6), 0, 0.72, -1.0);
   add(new THREE.CylinderGeometry(0.28, 0.28, 0.75, 12).rotateZ(Math.PI / 2), chrome, 0, 0.95, -1.0);

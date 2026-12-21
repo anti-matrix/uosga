@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import { N } from './config.js';
 import { scene, camera, hemi, sun } from './engine.js';
-import { canvasTex } from './utils.js';
-import { S, track, placeOnTrack, at } from './track.js';
+import { canvasTex, angDiff } from './utils.js';
+import { S, track, placeOnTrack, at, wrap, samplesFor, solidAt } from './track.js';
+import { WORD, WORD_NAVY, logoTex } from './logo.js';
 import { groundTex, skirtTex, skyTex } from './themes.js';
 
 const windTime = { value: 0 };
@@ -347,6 +348,58 @@ function grandstand(theme, def) {
   }
 }
 
+// ---------- trackside boards ----------
+const BOARDS = { max: 5, apart: 130, w: 9, h: 3 };   // boards per track, metres between them, size
+function boardSpots(def) {
+  const m = samplesFor, spots = [], step = m(6), lane = BOARDS.w / 2 + 3;
+  const busy = [0, ...(def.obstacles || []).map(o => at(o.at))];
+  const gapTo = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d) * track.spacing; };
+  const cand = [];
+  for (let i = 0; i < N; i += step) {
+    if (gapTo(i, 0) < 60 || busy.some(b => gapTo(i, b) < 14)) continue;
+    let bend = 0, ok = true;
+    for (let k = -m(70); k <= m(15) && ok; k += 4) { const j = wrap(i + k); ok = solidAt(j); bend = Math.max(bend, Math.abs(angDiff(S[j].h, S[i].h))); }
+    if (ok && bend < 0.4) cand.push([bend, i]);
+  }
+  cand.sort((a, b) => a[0] - b[0]);
+  for (const [, i] of cand) {
+    if (spots.length >= BOARDS.max) break;
+    if (spots.some(s => gapTo(s.i, i) < BOARDS.apart)) continue;
+    const first = spots.length % 2 ? -1 : 1;
+    for (const side of [first, -first]) {
+      const lat = side * (track.W / 2 + 2.4 + BOARDS.w / 2), x = S[i].p.x + S[i].side.x * lat, z = S[i].p.z + S[i].side.z * lat;
+      // clear of the grandstand and of every other stretch of road
+      if (avoid.some(([ax, az, r]) => (ax - x) ** 2 + (az - z) ** 2 < r * r)) continue;
+      if (S.some((s, j) => !track.hidden[j] && gapTo(i, j) > 40 && (s.p.x - x) ** 2 + (s.p.z - z) ** 2 < (track.W / 2 + 3 + lane) ** 2)) continue;
+      spots.push({ i, side, lat }); break;
+    }
+  }
+  return spots;
+}
+function boards(theme, def) {
+  const spots = boardSpots(def); if (!spots.length) return;
+  const face = (img, bg, trim) => {
+    const t = logoTex(img, 768, 256, (c, w, h, put) => {
+      c.fillStyle = bg; c.fillRect(0, 0, w, h);
+      for (let x = 0; x < w / 16; x++) for (let y = 0; y < 2; y++) { c.fillStyle = (x + y) % 2 ? trim : '#ffffff'; c.fillRect(x * 16, y * 16, 16, 16); c.fillRect(x * 16, h - 32 + y * 16, 16, 16); }
+      const dw = img === WORD ? 610 : 600; put((w - dw) / 2, h / 2 - dw * img.naturalHeight / (img.naturalWidth || 1) / 2, dw);
+    });
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: theme.base === 'lava' || theme.base === 'void' ? 0.8 : 0.35 });
+  };
+  const faces = [face(WORD, '#14102e', '#14102e'), face(WORD_NAVY, '#ffc21a', '#14102e')], frame = mat(0x333a44, { metalness: 0.5, roughness: 0.4 });
+  const baseY = theme.base === 'lava' ? -3.4 : -0.6, y = 3.6;
+  spots.forEach(({ i, side, lat }, n) => {
+    const g = new THREE.Group(); placeOnTrack(g, i, lat, 0);
+    g.rotation.y = S[i].h + Math.PI + side * 0.35;      // towards oncoming karts, turned a little to the road
+    track.group.add(g); avoid.push([g.position.x, g.position.z, 9]);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(BOARDS.w, BOARDS.h, 0.25), [frame, frame, frame, frame, faces[n % 2], frame]);
+    panel.position.y = y; panel.castShadow = true; g.add(panel);
+    if (theme.base === 'void') return;                  // in space the boards just float
+    const h = y + Math.max(0, S[i].p.y - baseY) + 0.5;  // posts reach the ground through the embankment
+    for (const x of [-3.4, 3.4]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, h, 0.28), frame); p.position.set(x, y - h / 2, -0.25); p.castShadow = true; g.add(p); }
+  });
+}
+
 // ---------- ground ----------
 function ground(theme) {
   if (theme.base === 'void') return;
@@ -381,6 +434,7 @@ export function buildScenery(theme, def) {
   sky(theme);
   ground(theme);
   grandstand(theme, def);
+  boards(theme, def);
   const f = theme.flora;
   if (f.pines) pines(f.pines, false);
   if (f.snowpines) pines(f.snowpines, true);

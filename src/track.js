@@ -6,9 +6,7 @@ import { N, REF_SPACING } from './config.js';
 import { scene } from './engine.js';
 import { canvasTex } from './utils.js';
 import { roadTex, curbTex, wallTex, skirtTex } from './themes.js';
-import logoUrl from '../docs/uosga-wordmark.svg';
-
-const logoImg = new Image(); logoImg.src = logoUrl;   // painted on the start banner
+import { WORD, logoTex } from './logo.js';
 
 // S[i]: p position (y = road height), t flat unit tangent (xz), side = left vector, d distance,
 // h heading, slope dy/ds. The array object never changes, only its contents.
@@ -203,16 +201,14 @@ function buildGantry(theme) {
   }
   // banner, drawn in centimetres so nothing gets stretched
   const bw = (W + 6.5) * 100;
-  const drawBanner = (c, w, h) => {
+  const bannerTex = logoTex(WORD, 2048, 128, (c, w, h, put) => {
     c.setTransform(w / bw, 0, 0, h / 200, 0, 0);
     for (let x = 0; x * 25 < bw; x++) for (let y = 0; y < 8; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#fff'; c.fillRect(x * 25, y * 25, 25, 25); }
     c.fillStyle = '#14102e'; c.fillRect(bw / 2 - 650, 0, 1300, 200);
-    if (logoImg.complete && logoImg.naturalWidth) c.drawImage(logoImg, bw / 2 - 605, 8, 661, 184);
+    put(bw / 2 - 605, 8, 661);
     c.fillStyle = '#fff'; c.font = 'italic 900 135px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText('START', bw / 2 + 345, 106, 500);
-  };
-  const bannerTex = canvasTex(2048, 128, drawBanner);
-  if (!logoImg.complete) logoImg.addEventListener('load', () => { const b = bannerTex.image; drawBanner(b.getContext('2d'), b.width, b.height); bannerTex.needsUpdate = true; }, { once: true });
+  });
   bannerTex.wrapS = bannerTex.wrapT = THREE.ClampToEdgeWrapping;
   const bm = new THREE.MeshStandardMaterial({ map: bannerTex, emissive: 0x222222 });
   const banner = new THREE.Mesh(new THREE.BoxGeometry(W + 6.5, 2, 0.5), [postM, postM, postM, postM, bm, bm]);
