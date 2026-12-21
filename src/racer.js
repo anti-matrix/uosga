@@ -40,7 +40,7 @@ export class Racer {
       boost: 0, spin: 0, drift: 0, driftCharge: 0, y: 0, wy: 0, vy: 0, air: false, pitch: 0,
       scrape: 0, lat: 0, turn: 0, bumpCd: 0, skidT: 0,
       finished: false, finishTime: 0, rank: 0, aiTimer: 0, aiLat: 0, hitCd: 0, aiShortcut: false,
-      lapStart: 0, lapTimes: [], shield: 0, nitro: 0, guard: 0, orbs: 0, lastItem: null,
+      lapStart: 0, lapTimes: [], shield: 0, nitro: 0, guard: 0, orbs: 0, lastItem: null, charges: 0, shove: 0,
     });
     Object.assign(this.input, IDLE);
     this.mesh.userData.body.rotation.set(0, 0, 0);
@@ -198,6 +198,11 @@ export function updateRacer(r, dt) {
   const fwd = dirOf(r.moveH);
   r.pos.addScaledVector(fwd, r.speed * dt);
   if (r.drift) { const nose = dirOf(r.heading); r.pos.addScaledVector(_v.set(nose.z, 0, -nose.x), -r.drift * r.speed * 0.12 * dt); }
+
+  if (r.shove) {                                       // pushed aside by a shockwave: slides across the road, fading fast
+    r.pos.addScaledVector(S[r.idx].side, r.shove * dt); r.shove *= Math.pow(0.02, dt);
+    if (Math.abs(r.shove) < 0.5) r.shove = 0;
+  }
 
   updateIdx(r);
   tryWarp(r);

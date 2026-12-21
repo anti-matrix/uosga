@@ -77,6 +77,8 @@ export function aiInput(r, dt) {
       let go = true;
       if (r.item === 'mine') go = racers.some(o => o !== r && -ahead(o) > 0 && -ahead(o) < 50 * k) || late;
       else if (r.item === 'nitro') go = bend < 0.25;
+      else if (r.item === 'triple') go = bend < 0.25 && r.boost <= 0;         // one after the other
+      else if (r.item === 'shock') go = missiles.some(m => m.target === r && m.pos.distanceTo(r.mesh.position) < 13) || racers.some(o => o !== r && !o.finished && o.pos.distanceTo(r.pos) < 9) || late;
       else if (r.item === 'missile') go = inFront(0, 255) || late;      // close enough for a sure hit
       else if (r.item === 'bomb') go = inFront(8, 90) || late;
       else if (r.item === 'guard') go = threat || racers.some(o => o !== r && !o.finished && Math.abs(ahead(o)) * track.spacing < 14) || late;

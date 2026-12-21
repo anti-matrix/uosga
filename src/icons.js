@@ -1,7 +1,7 @@
 // ================= ITEM ICONS =================
 // HUD icons for every item, drawn on a canvas once and turned into data URLs (no image files).
-export const ITEMS = ['missile', 'nitro', 'mine', 'bomb', 'clock', 'shield', 'guard', 'seeker'];
-export const ITEM_NAME = { missile: 'Missile', nitro: 'Nitro tank', mine: 'Mine', bomb: 'Bomb', clock: 'Time clock', shield: 'Shield', guard: 'Orbit guard', seeker: 'Seeker' };
+export const ITEMS = ['missile', 'nitro', 'mine', 'bomb', 'clock', 'shield', 'guard', 'seeker', 'triple', 'shock'];
+export const ITEM_NAME = { missile: 'Missile', nitro: 'Nitro tank', mine: 'Mine', bomb: 'Bomb', clock: 'Time clock', shield: 'Shield', guard: 'Orbit guard', seeker: 'Seeker', triple: 'Triple nitro', shock: 'Shockwave' };
 
 const S = 128;
 function icon(draw) {
@@ -65,6 +65,22 @@ export const ICONS = {
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const cx = x * 20 + (y % 2) * 10 - 6, cy = y * 17; g.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6; g.lineTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10); } g.closePath(); g.stroke(); }
     g.restore();
     ring(g, 44, 42, 10, 'rgba(255,255,255,.7)');
+  }),
+  // triple nitro: three small blue tanks side by side
+  triple: icon(g => {
+    for (const [x, y] of [[36, 12], [92, 12], [64, 0]]) {
+      const b = g.createLinearGradient(x - 17, 0, x + 17, 0); b.addColorStop(0, '#0b3d91'); b.addColorStop(0.4, '#4fb3ff'); b.addColorStop(1, '#082c6c');
+      g.fillStyle = '#ddd'; g.fillRect(x - 6, y + 16, 12, 12); g.fillRect(x - 11, y + 12, 22, 6);
+      g.fillStyle = b; g.strokeStyle = '#06204f'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(x - 17, y + 42); g.quadraticCurveTo(x - 17, y + 27, x, y + 27); g.quadraticCurveTo(x + 17, y + 27, x + 17, y + 42); g.lineTo(x + 17, y + 108); g.lineTo(x - 17, y + 108); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.fillRect(x - 15, y + 62, 30, 18); g.fillStyle = '#e8283a'; g.font = 'bold 13px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N₂O', x, y + 71);
+    }
+  }),
+  // shockwave: rings bursting out from the middle
+  shock: icon(g => {
+    ring(g, 64, 64, 54, null, 'rgba(255,225,77,.45)', 5); ring(g, 64, 64, 40, null, 'rgba(255,225,77,.75)', 7); ring(g, 64, 64, 25, null, '#ffe14d', 8);
+    g.fillStyle = '#fff'; for (let k = 0; k < 8; k++) { g.save(); g.translate(64, 64); g.rotate(k * Math.PI / 4); g.beginPath(); g.moveTo(-5, -14); g.lineTo(0, -48); g.lineTo(5, -14); g.fill(); g.restore(); }
+    ring(g, 64, 64, 14, '#ff7a00', '#fff', 4);
   }),
   // orbit guard: three spiked orbs on a ring
   guard: icon(g => {

@@ -9,13 +9,13 @@
 //    reach, a mine with nobody behind), one that would be useful gains some.
 // 3. Nitro floor: nitro always weighs at least NITRO_MARGIN times the next best item, at any place.
 export const NITRO_MARGIN = 1.45;
-export const KINDS = ['nitro', 'shield', 'guard', 'mine', 'missile', 'bomb', 'clock', 'seeker'];
-//            nitro shield guard mine missile bomb clock seeker
-const LEAD  = [34,   27,    16,   15,  0,      0,   0,    0];
+export const KINDS = ['nitro', 'shield', 'guard', 'mine', 'missile', 'bomb', 'clock', 'seeker', 'triple', 'shock'];
+//            nitro shield guard mine missile bomb clock seeker triple shock
+const LEAD  = [34,   27,    16,   15,  0,      0,   0,    0,     0,     14];
 const POINTS = [
-  [0.15,      [32,   16,    11,   13,  14,     11,  2,    1]],
-  [0.5,       [32,   8,     12,   6,   17,     14,  6,    5]],
-  [1,         [34,   3,     10,   2,   14,     11,  12,   14]],
+  [0.15,      [32,   16,    11,   13,  14,     11,  2,    1,     3,     10]],
+  [0.5,       [32,   8,     12,   6,   17,     14,  6,    5,     8,     9]],
+  [1,         [34,   3,     10,   2,   14,     11,  12,   14,    14,    4]],
 ];
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
@@ -46,6 +46,7 @@ export function itemWeights(c) {
   o.mine *= c.behind < 60 ? 1.2 : c.behind < 200 ? 1 : 0.5;
   o.shield *= c.incoming ? 1.5 : c.behind < 250 ? 1 : 0.7;
   o.guard *= near < 40 ? 1.3 : near < 150 ? 1 : 0.6;       // needs karts around to be worth it
+  o.shock *= (near < 20 ? 1.4 : near < 60 ? 1 : 0.4) * (c.incoming ? 1.5 : 1);   // short range; also blasts what is homing in
   if (c.clockBusy) o.clock = 0;
   if (c.seekerBusy) o.seeker = 0;
   else if (c.toLeader < 60) o.seeker *= 0.3;               // the leader is right there: anything else will do

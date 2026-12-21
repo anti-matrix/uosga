@@ -2,7 +2,7 @@
 import { ICONS, ITEMS } from './icons.js';
 import { $, clamp } from './utils.js';
 import { S, track } from './track.js';
-import { missiles, balls } from './items.js';
+import { missiles, balls, TRIPLE } from './items.js';
 import { aimLabel } from './input.js';
 import { game } from './game.js';
 
@@ -42,8 +42,9 @@ export function buildMinimap() {
 }
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 
-let shownIcon = null;
-const setIcon = name => { if (name === shownIcon) return; shownIcon = name; $('item').innerHTML = name ? `<img src="${ICONS[name]}" alt="${name}">` : ''; };
+let shownIcon = null, shownN = 0;
+// n: how many uses are left (shown as a badge), 0 = no badge
+const setIcon = (name, n = 0) => { if (name === shownIcon && n === shownN) return; shownIcon = name; shownN = n; $('item').innerHTML = name ? `<img src="${ICONS[name]}" alt="${name}">${n ? `<b class="n">×${n}</b>` : ''}` : ''; };
 
 // ranks come from rankRacers() in the simulation step
 export function updateHUD() {
@@ -57,7 +58,7 @@ export function updateHUD() {
   const dc = player.driftCharge;
   $('driftBar').style.width = (player.drift ? clamp(dc / 1.6, 0, 1) * 100 : 0) + '%';
   $('driftBar').style.background = dc > 1.6 ? '#ff4fd8' : dc > 0.8 ? '#ffa500' : '#9ad7ff';
-  setIcon(player.rolling > 0 ? ITEMS[Math.floor(performance.now() / 70) % ITEMS.length] : player.item);
+  setIcon(player.rolling > 0 ? ITEMS[Math.floor(performance.now() / 70) % ITEMS.length] : player.item, player.rolling <= 0 && player.item === 'triple' ? player.charges || TRIPLE.charges : 0);
   const slowed = game.slow && game.slow.owner !== player, mine = game.slow && game.slow.owner === player;
   $('slowfx').className = slowed ? 'on' : mine ? 'mine' : '';
   $('shieldTag').style.display = player.shield > 0 || player.orbs > 0 ? 'block' : 'none';

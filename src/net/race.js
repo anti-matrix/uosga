@@ -12,7 +12,7 @@ import { scene } from '../engine.js';
 import { track } from '../track.js';
 import { canvasTex, seeded } from '../utils.js';
 import { allRacers, aiBase } from '../racer.js';
-import { missiles, balls, mines, itemBoxes, makeProjMesh, trailFx, takeBox, setBox, boxStates, useItem, detonateBomb, applyHit, hitFx, explode, startSlow, SLOW_SECS } from '../items.js';
+import { missiles, balls, mines, itemBoxes, makeProjMesh, trailFx, takeBox, setBox, boxStates, useItem, detonateBomb, applyHit, hitFx, explode, startSlow, SLOW_SECS, waveFx, applyShove } from '../items.js';
 import { registerScreen, show, closeMenu, esc, hexc, podium } from '../menu.js';
 import { toast, ordinal, fmtTime } from '../hud.js';
 import { rumbleEnabled, toggleRumble } from '../rumble.js';
@@ -129,6 +129,7 @@ function makeNet(host, at) {
     spawned: P => broadcast(spawnMsg(P)),
     ended: (P, size) => broadcast({ t: 'end', id: P.id, x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), size }),
     hit: (r, pop) => broadcast({ t: 'hit', k: r.kart, pop }),
+    wave: (r, v) => broadcast({ t: 'wave', k: r.kart, v }),
     itemUsed: (r, it) => {
       if (it === 'clock') broadcast({ t: 'slow', k: r.kart, d: SLOW_SECS });
       else if (it === 'shield' || it === 'nitro' || it === 'guard') { broadcast({ t: 'fx', k: r.kart, it }); if (it === 'shield') r.shieldSetAt = clock.now(); if (it === 'guard') r.guardSetAt = clock.now(); }
@@ -248,6 +249,11 @@ const CLIENT = {
     if (r === game.player) applyHit(r, m.pop); else hitFx(r, m.pop);
   },
   slow: m => { if (game.net) startSlow(byKart(m.k), m.d); },
+  wave(m) {
+    if (!game.net) return;
+    waveFx(byKart(m.k));
+    for (const [k, v] of m.v) if (byKart(k) === game.player) applyShove(game.player, v);
+  },
   fin(m) {
     const r = byKart(m.k);
     if (!game.net || r === game.player || r.finished || !game.racers.includes(r)) return;

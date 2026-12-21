@@ -36,7 +36,7 @@ const str = (v, max) => typeof v === 'string' && v.length <= max;
 const bool = v => typeof v === 'boolean';
 const kart = v => int(v, 0, KARTS.length - 1);
 const arr = (v, max) => Array.isArray(v) && v.length <= max;
-export const ITEM_KINDS = ['missile', 'nitro', 'mine', 'bomb', 'clock', 'shield', 'guard', 'seeker'];
+export const ITEM_KINDS = ['missile', 'nitro', 'mine', 'bomb', 'clock', 'shield', 'guard', 'seeker', 'triple', 'shock'];
 const PROJ_KINDS = ['missile', 'seeker', 'bomb', 'mine'];
 const item = v => ITEM_KINDS.includes(v);
 export function validRow(a) {
@@ -77,6 +77,7 @@ const FROM_HOST = {
   hit: m => kart(m.k) && bool(m.pop),
   slow: m => kart(m.k) && num(m.d, 0, 30),
   fx: m => kart(m.k) && item(m.it),
+  wave: m => kart(m.k) && arr(m.v, NET.maxRacers) && m.v.every(x => arr(x, 2) && kart(x[0]) && num(x[1], -60, 60)),   // shockwave: who is shoved, how hard
   fin: m => kart(m.k) && num(m.time, 0, 1e5),
   tolobby: () => true,
   left: m => kart(m.k) && str(m.name, NAME_MAX),

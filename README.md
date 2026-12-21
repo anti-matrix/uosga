@@ -122,6 +122,8 @@ items, and you won't be handed a missile with nobody in reach.
 | **Time clock** | Everyone except you runs at half speed for 4.5 seconds |
 | **Shield** | A bubble that absorbs the next hit, for 10 seconds |
 | **Orbit guard** | Three spiked orbs whirl around you for 8 seconds. Each one blocks a hit or crashes a kart it touches |
+| **Triple nitro** | Three short boosts, fired one at a time. Mostly for the back of the pack |
+| **Shockwave** | Shoves every kart near you to the side and slows it, and destroys missiles, seekers, bombs and mines around you |
 | **Seeker** | Mostly for the back of the pack. Flies over everyone to the leader and blasts the karts around them |
 
 ---

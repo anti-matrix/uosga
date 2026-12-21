@@ -103,5 +103,6 @@ export function clockSound() {
   tone(600, 0, 1.2, 'sine', 0.05, 150);
 }
 export function shieldSound() { if (!actx || muted) return; tone(400, 0, 0.35, 'triangle', 0.05, 1200); tone(800, 0.08, 0.3, 'sine', 0.03, 1600); }
+export function shockSound(v = 1) { if (!actx || muted || v <= 0) return; tone(180, 0, 0.5, 'sine', 0.14 * v, 35); tone(900, 0, 0.35, 'triangle', 0.05 * v, 120); noiseBurst(0.35, 0.3 * v, 900); }
 export function shieldPop() { if (!actx || muted) return; tone(1500, 0, 0.25, 'sine', 0.06, 300); noiseBurst(0.2, 0.15, 3000); }
 export function seekerSound() { if (!actx || muted) return; tone(300, 0, 0.6, 'sawtooth', 0.04, 900); tone(310, 0, 0.6, 'sawtooth', 0.03, 920); }

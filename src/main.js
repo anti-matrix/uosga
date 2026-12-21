@@ -9,7 +9,7 @@ import { buildFeatures, updateFeatures, resetFeatures } from './obstacles.js';
 import { game, events } from './game.js';
 import { createRacers, resetRacers, updateRacer, tickItemRoll, kartCollisions, respawn, rankRacers, defaultSetup, onlineSetup } from './racer.js';
 import { aiInput } from './ai.js';
-import { useItem, resetItems, buildItems, updateBoxesAndPads, updateMissiles, updateMines, updateBalls, updateGuards, updateSlow, timeScale, balls } from './items.js';
+import { useItem, resetItems, buildItems, updateBoxesAndPads, updateMissiles, updateMines, updateBalls, updateGuards, updateWaves, updateSlow, timeScale, balls } from './items.js';
 import { updateParts, clearParts } from './particles.js';
 import { clearSkids } from './effects.js';
 import { pollInput, pressed, applySlot, setAiming } from './input.js';
@@ -167,6 +167,7 @@ function simulate(dt, t) {
     updateGuards();
   }
   updateSlow(dt);
+  updateWaves(dt);
   updateParts(dt);
   updateMsg(dt);
   if (resultsTimer > 0) { resultsTimer -= dt; if (resultsTimer <= 0) { openMenu(net ? 'netresults' : 'results', false); if (result.place === 1) startConfetti(); } }

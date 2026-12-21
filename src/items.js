@@ -2,7 +2,8 @@
 // Item boxes, boost pads and the items: missile (follows the track, then homes in on the kart ahead;
 // less accurate late in its flight), nitro tank, mine, bomb (rolls along the road, steered by its
 // owner, blows up on contact or on demand), time clock (everyone else runs slow), shield (blocks the
-// next hit), orbit guard (three orbs: each blocks a hit or crashes a kart it touches) and seeker
+// next hit), triple nitro (three short boosts), shockwave (shoves karts aside and destroys projectiles
+// around its user), orbit guard (three orbs: each blocks a hit or crashes a kart it touches) and seeker
 // (flies to the race leader). What a box gives is decided in odds.js.
 // Online (game.net set) the host decides pickups, item use, projectiles and hits; it is told through
 // game.net.* calls here. Clients only draw the projectiles the host reports (see src/net/race.js).
@@ -12,13 +13,15 @@ import { scene } from './engine.js';
 import { angDiff, dirOf, clamp, rnd, canvasTex } from './utils.js';
 import { S, track, placeOnTrack, nearestIdx, at, latOf, wrap, samplesFor } from './track.js';
 import { spawn } from './particles.js';
-import { blip, boom, whoosh, cannonSound, clockSound, shieldSound, shieldPop, seekerSound } from './audio.js';
+import { blip, boom, whoosh, cannonSound, clockSound, shieldSound, shieldPop, seekerSound, shockSound } from './audio.js';
 import { game, events } from './game.js';
 import { pickKind, missileAccuracy } from './odds.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 export const SLOW_FACTOR = 0.5, SLOW_SECS = 4.5, SHIELD_SECS = 10, GUARD_SECS = 8, GUARD_ORBS = 3;
+export const TRIPLE = { charges: 3, secs: 1.1, max: 2.6 };                 // each boost; stacking them is capped at max
+export const SHOCK = { radius: 15, shove: 24, slow: 0.7 };                // metres, sideways m/s at the start, speed kept
 
 const boxTex = canvasTex(128, 128, (g, w, h) => {
   const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#ff4fd8'); gr.addColorStop(1, '#4fc3ff');
@@ -75,6 +78,13 @@ function pickItem(r) {
   return (r.lastItem = pickKind(c));
 }
 function nitro(r) { r.boost = Math.max(r.boost, 2.2); r.nitro = 2.2; r.speed += 10; if (r === game.player) whoosh(); events.emit('nitro', r); }
+function tripleBoost(r) {
+  r.charges = (r.charges || TRIPLE.charges) - 1;
+  if (r.charges > 0) r.item = 'triple';                      // keeps it until the last one is spent
+  r.boost = Math.min(TRIPLE.max, Math.max(0, r.boost) + TRIPLE.secs); r.nitro = r.boost; r.speed += 7;
+  if (r === game.player) whoosh();
+  events.emit('nitro', r);
+}
 function shield(r) { r.shield = SHIELD_SECS; if (r === game.player) shieldSound(); events.emit('shield', r); }
 function guard(r) { r.guard = GUARD_SECS; r.orbs = GUARD_ORBS; if (r === game.player) { shieldSound(); whoosh(); } events.emit('shield', r); }
 export function startSlow(owner, t = SLOW_SECS) { game.slow = { owner, t }; clockSound(); events.emit('clock', owner); }
@@ -87,11 +97,13 @@ export function useItem(r) {
   const it = r.item, net = game.net; r.item = null;
   if (net && net.client) {                  // online client: ask the host; effects on our own kart start at once
     net.useReq(it);
-    if (it === 'nitro') nitro(r); else if (it === 'shield') shield(r); else if (it === 'guard') guard(r);
+    if (it === 'nitro') nitro(r); else if (it === 'triple') tripleBoost(r); else if (it === 'shield') shield(r); else if (it === 'guard') guard(r);
     return;
   }
   if (it === 'missile') fireMissile(r);
   else if (it === 'nitro') nitro(r);
+  else if (it === 'triple') tripleBoost(r);
+  else if (it === 'shock') shockwave(r);
   else if (it === 'mine') dropMine(r);
   else if (it === 'bomb') fireBomb(r);
   else if (it === 'clock') startSlow(r);
@@ -378,6 +390,47 @@ export function updateMines(dt) {
   }
 }
 
+// ---- shockwave ----
+// single-player and online host: who gets shoved and which way; also clears projectiles in range
+function shockwave(r) {
+  const near = P => Math.hypot(P.pos.x - r.pos.x, P.pos.z - r.pos.z) < SHOCK.radius && Math.abs(P.pos.y - r.wy) < 6;
+  for (const [list, mesh] of [[missiles, 'm'], [balls, 'm'], [mines, 'g']]) for (const P of list.filter(near)) {
+    if (P.owner === r && P.kind !== 'mine') continue;
+    explode(P.pos, 0.7); ended(P, 0.7); scene.remove(P[mesh]); list.splice(list.indexOf(P), 1);
+  }
+  const shoved = [], mine = latAt(r.idx, r.pos);
+  for (const o of game.racers) {
+    if (o === r || o.finished || o.spin > 0 || o.hitCd > 0 || Math.abs(o.wy - r.wy) > 4 || Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z) > SHOCK.radius) continue;
+    if (o.orbs > 0 || o.shield > 0) { takeHit(o, true); continue; }                    // protected: costs a shield or an orb
+    const la = latAt(o.idx, o.pos), d = la - mine, v = SHOCK.shove * (Math.abs(d) > 0.5 ? Math.sign(d) : la > 0 ? -1 : 1);   // away from r; straight ahead or behind: to the roomier side
+    shoved.push([o.kart, v]);
+    if (!o.remote) applyShove(o, v);
+  }
+  waveFx(r);
+  if (game.net) game.net.wave(r, shoved);
+}
+export function applyShove(r, v) {
+  r.shove = v; r.speed *= SHOCK.slow; r.boost = 0; r.drift = 0;
+  r.mesh.userData.body.rotation.z += Math.sign(v) * 0.45;                              // tips over, then settles
+  if (r === game.player) game.shake = Math.max(game.shake, 0.4);
+  events.emit('bump', r);
+}
+const waves = [], waveGeo = new THREE.TorusGeometry(1, 0.06, 6, 48).rotateX(Math.PI / 2);
+export function waveFx(r) {
+  const m = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.position.set(r.pos.x, r.wy + 0.7, r.pos.z); scene.add(m); waves.push({ m, r, t: 0 });
+  for (let k = 0; k < 36; k++) { const a = k / 36 * Math.PI * 2; spawn(r.pos.x, r.wy + 0.5, r.pos.z, Math.sin(a) * 30, 1.5, Math.cos(a) * 30, k % 2 ? 0xffe14d : 0xffffff, 0.3, 0.45, 1); }
+  shockSound(r === game.player ? 1 : Math.max(0, 1 - r.pos.distanceTo(game.player.pos) / 70));
+}
+export function updateWaves(dt) {
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i]; w.t += dt / 0.45;
+    if (w.t >= 1) { scene.remove(w.m); w.m.material.dispose(); waves.splice(i, 1); continue; }
+    const s = 1 + (SHOCK.radius - 1) * (1 - (1 - w.t) ** 2);
+    w.m.scale.set(s, 1 + s * 0.4, s); w.m.material.opacity = 1 - w.t; w.m.position.set(w.r.pos.x, w.r.wy + 0.7, w.r.pos.z);
+  }
+}
+
 // one hit's worth of protection is gone: an orb of the guard first, else the shield
 function useUp(r) { if (r.orbs > 0) { if (--r.orbs === 0) r.guard = 0; } else r.shield = 0; }
 // returns false if r can't be hit right now (already spinning, or just hit)
@@ -441,6 +494,8 @@ export function resetItems() {
   mines.length = 0;
   for (const B of balls) scene.remove(B.m);
   balls.length = 0;
+  for (const w of waves) { scene.remove(w.m); w.m.material.dispose(); }
+  waves.length = 0;
   game.slow = null;
   for (const b of itemBoxes) { b.respawn = 0; b.m.visible = true; }
 }
