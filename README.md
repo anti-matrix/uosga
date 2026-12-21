@@ -28,7 +28,7 @@ gaps, take shortcut portals, and use whatever the item boxes give you on the kar
 > **Everything is code.** Karts and scenery are built from Three.js primitives, textures
 > are painted on a `<canvas>`, and the engine, jingles and explosions are synthesized with the
 > Web Audio API. Even the logo is plain SVG markup: no
-> bitmaps, no 3D models, no audio files.
+> 3D models, no audio files, and no bitmaps in the game (the one PNG is the preview image for shared links).
 
 ---
 
@@ -227,7 +227,7 @@ while the page is open. Rumble works in Chromium-based browsers (Chrome, Edge, B
 
 ```
 index.html          HUD, menu panel, confetti canvas
-public/favicon.svg  tab icon
+public/             tab icon (SVG) and link preview image (og.png)
 docs/               logo, wordmarks and icons (SVG)
 src/
   main.js           boot, track start, finish flow, main loop
