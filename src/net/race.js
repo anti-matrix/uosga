@@ -13,10 +13,9 @@ import { track } from '../track.js';
 import { canvasTex, seeded } from '../utils.js';
 import { allRacers, aiBase } from '../racer.js';
 import { missiles, balls, mines, itemBoxes, makeProjMesh, trailFx, takeBox, setBox, boxStates, useItem, detonateBomb, applyHit, hitFx, explode, startSlow, SLOW_SECS, waveFx, applyShove } from '../items.js';
-import { registerScreen, show, closeMenu, esc, hexc, podium } from '../menu.js';
+import { openSettings, registerScreen, show, closeMenu, esc, hexc, podium } from '../menu.js';
 import { toast, ordinal, fmtTime } from '../hud.js';
-import { rumbleEnabled, toggleRumble } from '../rumble.js';
-import { isMuted, toggleMute, whoosh, seekerSound, cannonSound } from '../audio.js';
+import { whoosh, seekerSound, cannonSound } from '../audio.js';
 import { stopConfetti } from '../results.js';
 import { send } from './peer.js';
 import { session, ui, me } from './session.js';
@@ -320,8 +319,7 @@ function pauseScreen() {
     items: [
       { label: 'Resume', run: closeMenu },
       { label: session.role === 'host' ? 'Leave room (ends the race for everyone)' : 'Leave room', run: leaveRoom },
-      { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('netpause', 2); } },
-      { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('netpause', 3); } },
+      { label: 'Settings', run: () => openSettings() },
     ],
     back: closeMenu, onPause: closeMenu,
   };

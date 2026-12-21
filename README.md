@@ -173,7 +173,7 @@ dual rumble, and an automatic pause when the active pad is unplugged.
 <td valign="top">
 
 ### Menus you can drive
-Title, mode and track select, pause, controls (with steering sensitivity for pad and keyboard),
+Title, mode and track select, pause, settings, controls (with steering sensitivity for pad and keyboard),
 remap, and a results screen with a podium, live standings, records and confetti. Fully usable with
 keyboard, D-pad or mouse.
 
@@ -210,13 +210,13 @@ flowchart LR
 | Drift (hold, release for turbo) | Space / Shift | RB or LB |
 | Use item | E | X or Y |
 | Steer a rolling bomb | the pair you don't drive with (← → or A, D) | Right stick |
-| Show controls in a race | Tab | pause menu → Controls |
+| Show controls in a race | Tab | pause menu → Settings → Controls |
 | Back to track | R | Back / Select |
 | Pause menu | Esc / P | Start |
 | Restart after the race | Enter | Start |
-| Mute | M | pause menu |
+| Mute | M | pause menu → Settings |
 
-Steering sensitivity (1 to 10) for the controller and the keyboard is on the Controls screen.
+Steering sensitivity (1 to 10) for the controller and the keyboard is under Settings → Controls.
 
 **About controllers:** browsers only show a gamepad to a page after you press one of its buttons
 while the page is open. Rumble works in Chromium-based browsers (Chrome, Edge, Brave).
@@ -234,7 +234,8 @@ src/
   tracks.js         the five tracks, as data
   themes.js         per-track look and the canvas texture painters
   track.js          builds road, walls and start gantry from track data
-  scenery.js        sky, ground, trees, grass, horizon, weather
+  scenery.js        sky, ground, trees, grass, trackside boards, horizon, weather
+  logo.js           logo SVGs as textures (banner, boards, kart badge)
   obstacles.js      hazards, warp gates, shortcut portals
   kart.js           the kart model
   racer.js          physics, laps, grid, ranking

@@ -111,7 +111,7 @@ events.on('clock', r => { if (r === game.player) showMsg('TIME SLOW!', 1.2); els
 // pause / restart / reset / mute: device-independent actions from input.js
 function handleGlobalInput() {
   const player = game.player;
-  if (pressed('mute')) toggleMute();
+  if (pressed('mute')) { toggleMute(); refreshScreen('settings'); }
   if (menuOpen()) { updateMenu(); return; }
   if (game.state === 'menu') return;
   if (pressed('help')) $('help').classList.toggle('show');

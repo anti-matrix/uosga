@@ -17,8 +17,8 @@ import { toast, ordinal, fmtTime } from './hud.js';
 import { $ } from './utils.js';
 import logoUrl from '../docs/uosga-wordmark.svg';
 
-let screen = null;        // null (closed) | 'title' | 'modes' | 'tracks' | 'main' | 'controls' | 'remap' | 'results'
-let sel = 0, items = [], backTo = 'main';
+let screen = null;        // null (closed) | 'title' | 'modes' | 'tracks' | 'main' | 'settings' | 'controls' | 'remap' | 'results'
+let sel = 0, items = [], from = ['main', 0];   // from: the screen and item Settings was opened from
 let remap = null;         // { index, id, step, layout }
 let hooks = { restart() {}, startTrack() {}, results: () => ({}) };
 let cur = null;           // definition of the screen on show
@@ -43,9 +43,7 @@ function titleScreen() {
     items: [
       { label: 'Race', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
       ...(extra.online ? [{ label: 'Online', run: () => show('online') }] : []),
-      { label: 'Controls & sensitivity', run: () => { backTo = 'title'; show('controls'); } },
-      { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('title', sel); } },
-      { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('title', sel); } },
+      { label: 'Settings', run: () => openSettings() },
     ],
   };
 }
@@ -96,9 +94,21 @@ function mainScreen() {
       { label: 'Resume', run: closeMenu },
       { label: 'Restart', run: () => { closeMenu(); hooks.restart(); } },
       { label: 'Change track or mode', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
-      { label: 'Controls & sensitivity', run: () => { backTo = 'main'; show('controls'); } },
-      { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('main', sel); } },
-      { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('main', sel); } },
+      { label: 'Settings', run: () => openSettings() },
+    ],
+  };
+}
+
+// sound, rumble and controls in one place; opened from the title and both pause menus
+export function openSettings() { from = [screen, sel]; show('settings'); }
+function settingsScreen() {
+  return {
+    title: 'Settings', text: '',
+    items: [
+      { label: 'Controls & sensitivity', run: () => show('controls') },
+      { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('settings', sel); } },
+      { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('settings', sel); } },
+      { label: 'Back', run: back },
     ],
   };
 }
@@ -138,7 +148,7 @@ function controlsScreen() {
       sensItem('keySens', 'Keyboard sensitivity'),
       { label: 'Remap controller', run: () => startRemap(gp), disabled: !gp },
       { label: 'Reset controller to default', run: () => { clearLayout(gp.id); toast('Controller layout reset'); show('controls', sel); }, disabled: !gp || !getLayout(gp.id) },
-      { label: 'Back', run: () => show(backTo, backTo === 'title' ? (extra.online ? 2 : 1) : 3) },
+      { label: 'Back', run: back },
     ],
   };
 }
@@ -192,7 +202,7 @@ export function podium(st) {
 }
 
 // ---------- rendering ----------
-const SCREENS = { title: titleScreen, modes: modesScreen, tracks: tracksScreen, main: mainScreen, controls: controlsScreen, remap: remapScreen, results: resultsScreen };
+const SCREENS = { title: titleScreen, modes: modesScreen, tracks: tracksScreen, main: mainScreen, settings: settingsScreen, controls: controlsScreen, remap: remapScreen, results: resultsScreen };
 export function show(name, selIndex = 0) {
   if (name !== 'results' && name !== 'netresults') stopConfetti();
   screen = name;
@@ -248,7 +258,7 @@ function startRemap(gp) {
   if (!gp) return;
   remap = { index: gp.index, id: gp.id, step: 0, layout: {} };
   startCapture(gp);
-  if (game.state !== 'menu') game.paused = true;
+  if (game.state !== 'menu' && !game.net) game.paused = true;   // online races never pause
   show('remap');
 }
 function nextRemapStep() {
@@ -274,7 +284,8 @@ function updateRemap() {
 function back() {
   if (cur && cur.back) return cur.back();
   if (screen === 'main') closeMenu();
-  else if (screen === 'controls') show(backTo, backTo === 'title' ? (extra.online ? 2 : 1) : 3);
+  else if (screen === 'settings') show(...from);
+  else if (screen === 'controls') show('settings');
   else if (screen === 'tracks') show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode));
   else if (screen === 'modes') show(game.state === 'menu' ? 'title' : 'main', game.state === 'menu' ? 0 : 2);
   // title and results have no "back"
@@ -299,7 +310,7 @@ addEventListener('gamepadconnected', e => {
   toast('Controller connected');
   if (needsRemap(gp) && screen !== 'remap') {
     toast('New controller: let\'s set up its buttons', 3.5);
-    backTo = screen === 'title' || game.state === 'menu' ? 'title' : 'main';
+    if (screen !== 'settings' && screen !== 'controls') from = [game.state === 'menu' ? 'title' : game.net ? 'netpause' : 'main', 0];
     startRemap(gp);
   } else if (screen === 'controls') show('controls', sel);
 });
