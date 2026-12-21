@@ -15,6 +15,7 @@ import { TRACKS } from './tracks.js';
 import { track } from './track.js';
 import { toast, ordinal, fmtTime } from './hud.js';
 import { $ } from './utils.js';
+import logoUrl from '../docs/uosga-wordmark.svg';
 
 let screen = null;        // null (closed) | 'title' | 'modes' | 'tracks' | 'main' | 'controls' | 'remap' | 'results'
 let sel = 0, items = [], backTo = 'main';
@@ -37,7 +38,7 @@ const bar = v => '▮'.repeat(v) + '▯'.repeat(10 - v);
 // ---------- screens ----------
 function titleScreen() {
   return {
-    title: 'UOSGA', cls: 'title',
+    title: 'UOSGA', logo: true, cls: 'title',
     text: '<div class="tag">Arcade kart racing · 5 tracks</div><div class="hintline">Press <b>Tab</b> during a race to show the controls.</div>',
     items: [
       { label: 'Race', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
@@ -201,7 +202,7 @@ export function show(name, selIndex = 0) {
   sel = Math.max(0, Math.min(selIndex, items.length - 1));
   if (items[sel] && items[sel].disabled) sel = items.findIndex(i => !i.disabled);
   $('menu').className = def.cls || '';
-  $('menuTitle').textContent = def.title;
+  if (def.logo) $('menuTitle').innerHTML = `<img src="${logoUrl}" alt="${esc(def.title)}">`; else $('menuTitle').textContent = def.title;
   $('menuText').innerHTML = def.text;
   $('menuHint').textContent = def.hint || '↑ ↓ / D-pad move · Enter / A select · Esc / B back';
   const box = $('menuItems'); box.innerHTML = '';

@@ -6,6 +6,9 @@ import { N, REF_SPACING } from './config.js';
 import { scene } from './engine.js';
 import { canvasTex } from './utils.js';
 import { roadTex, curbTex, wallTex, skirtTex } from './themes.js';
+import logoUrl from '../docs/uosga-wordmark.svg';
+
+const logoImg = new Image(); logoImg.src = logoUrl;   // painted on the start banner
 
 // S[i]: p position (y = road height), t flat unit tangent (xz), side = left vector, d distance,
 // h heading, slope dy/ds. The array object never changes, only its contents.
@@ -198,12 +201,18 @@ function buildGantry(theme) {
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9, 0.9), postM); p.position.set(x, 4.5, 0); p.castShadow = true; g.add(p);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 1.6), postM); foot.position.set(x, 0.25, 0); g.add(foot);
   }
-  const bannerTex = canvasTex(1024, 96, (c, w, h) => {
-    for (let x = 0; x < 128; x++) for (let y = 0; y < 12; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#fff'; c.fillRect(x * 8, y * 8, 8, 8); }
-    c.fillStyle = '#e8283a'; c.fillRect(w / 2 - 230, 10, 460, h - 20);
-    c.fillStyle = '#fff'; c.font = 'bold 64px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('UOSGA · START', w / 2, h / 2 + 3);
-  });
+  // banner, drawn in centimetres so nothing gets stretched
+  const bw = (W + 6.5) * 100;
+  const drawBanner = (c, w, h) => {
+    c.setTransform(w / bw, 0, 0, h / 200, 0, 0);
+    for (let x = 0; x * 25 < bw; x++) for (let y = 0; y < 8; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#fff'; c.fillRect(x * 25, y * 25, 25, 25); }
+    c.fillStyle = '#14102e'; c.fillRect(bw / 2 - 650, 0, 1300, 200);
+    if (logoImg.complete && logoImg.naturalWidth) c.drawImage(logoImg, bw / 2 - 605, 8, 661, 184);
+    c.fillStyle = '#fff'; c.font = 'italic 900 135px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('START', bw / 2 + 345, 106, 500);
+  };
+  const bannerTex = canvasTex(2048, 128, drawBanner);
+  if (!logoImg.complete) logoImg.addEventListener('load', () => { const b = bannerTex.image; drawBanner(b.getContext('2d'), b.width, b.height); bannerTex.needsUpdate = true; }, { once: true });
   bannerTex.wrapS = bannerTex.wrapT = THREE.ClampToEdgeWrapping;
   const bm = new THREE.MeshStandardMaterial({ map: bannerTex, emissive: 0x222222 });
   const banner = new THREE.Mesh(new THREE.BoxGeometry(W + 6.5, 2, 0.5), [postM, postM, postM, postM, bm, bm]);

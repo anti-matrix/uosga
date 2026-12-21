@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 380 380" role="img" aria-label="UOSGA">
+  <title>UOSGA</title>
+  <!-- UOSGA logo. Letter shapes from Bungee (SIL Open Font License), converted to paths. -->
+  <defs>
+  <path id="u" d="M184.14000000000001 -51.03Q184.14000000000001 -38.61 180.495 -28.485Q176.85000000000002 -18.36 167.53500000000003 -11.07Q158.22 -3.7800000000000002 142.02 0.13500000000000023Q125.82000000000001 4.050000000000001 100.71000000000001 4.050000000000001Q75.60000000000001 4.050000000000001 59.400000000000006 0.13500000000000023Q43.2 -3.7800000000000002 33.885000000000005 -11.07Q24.57 -18.36 20.925 -28.485Q17.28 -38.61 17.28 -51.03V-184.68Q17.28 -194.4 27.0 -194.4H69.39Q79.11 -194.4 79.11 -184.68V-61.56Q79.11 -56.160000000000004 83.16 -52.515Q87.21000000000001 -48.870000000000005 101.25 -48.870000000000005Q115.56 -48.870000000000005 119.61000000000001 -52.515Q123.66000000000001 -56.160000000000004 123.66000000000001 -61.56V-184.68Q123.66000000000001 -194.4 133.38 -194.4H174.42000000000002Q184.14000000000001 -194.4 184.14000000000001 -184.68Z"/>
+  </defs>
+  <rect width="380" height="380" rx="84" fill="#14102e"/>
+  <polygon points="26.62,140 100.62,140 91.38,156 17.38,156" fill="#ffc21a"/>
+  <polygon points="46.62,170 100.62,170 91.38,186 37.38,186" fill="#ff7a00"/>
+  <polygon points="66.62,200 100.62,200 91.38,216 57.38,216" fill="#e8501a"/>
+  <g transform="translate(200 190) skewX(-12) translate(-200 -190) translate(99.29 285.18)">
+    <use href="#u" x="26" y="30" fill="#000000" fill-opacity="0.4"/>
+    <use href="#u" x="21" y="21" fill="#a3260f"/>
+    <use href="#u" x="20" y="20" fill="#a3260f"/>
+    <use href="#u" x="19" y="19" fill="#a3260f"/>
+    <use href="#u" x="18" y="18" fill="#a3260f"/>
+    <use href="#u" x="17" y="17" fill="#a3260f"/>
+    <use href="#u" x="16" y="16" fill="#e8501a"/>
+    <use href="#u" x="15" y="15" fill="#e8501a"/>
+    <use href="#u" x="14" y="14" fill="#e8501a"/>
+    <use href="#u" x="13" y="13" fill="#e8501a"/>
+    <use href="#u" x="12" y="12" fill="#e8501a"/>
+    <use href="#u" x="11" y="11" fill="#ff7a00"/>
+    <use href="#u" x="10" y="10" fill="#ff7a00"/>
+    <use href="#u" x="9" y="9" fill="#ff7a00"/>
+    <use href="#u" x="8" y="8" fill="#ff7a00"/>
+    <use href="#u" x="7" y="7" fill="#ff7a00"/>
+    <use href="#u" x="6" y="6" fill="#ff7a00"/>
+    <use href="#u" x="5" y="5" fill="#ff7a00"/>
+    <use href="#u" x="4" y="4" fill="#ff9a1a"/>
+    <use href="#u" x="3" y="3" fill="#ff9a1a"/>
+    <use href="#u" x="2" y="2" fill="#ff9a1a"/>
+    <use href="#u" x="1" y="1" fill="#ff9a1a"/>
+    <use href="#u" fill="#ffc21a"/>
+  </g>
+</svg>
