@@ -9,10 +9,11 @@ export const STICK_DEADZONE = 0.15;   // radial deadzone on the left stick (frac
 export const STEER_CURVE = 1.6;       // response curve exponent: >1 = gentler steering near the centre
 export const TRIGGER_DEADZONE = 0.05; // analog triggers below this count as released
 export const NAV_THRESHOLD = 0.5;     // stick tilt that counts as a menu up/down/left/right press
-// sensitivity 1..10 (default 5 = unchanged feel). Multiplies steering; full lock is never exceeded.
-export const SENS_DEFAULT = 5;
-export const sensGain = s => 0.5 + 0.1 * s;            // 1 → 0.6, 5 → 1.0, 10 → 1.5
-export const keySteerRate = s => 4 + 2.4 * s;          // keyboard steer ramp speed (full lock per second)
+// sensitivity 1..10. Geometric: every step changes the feel by the same ratio, and 10 is full lock.
+// SENS_V: bump when the scale changes meaning; saved levels from an older scale go back to the default.
+export const SENS_DEFAULT = 5, SENS_V = 2;
+export const sensGain = s => 0.6 * (1 / 0.6) ** ((s - 5) / 5);    // share of full lock: 1 → 0.40, 5 → 0.6, 10 → 1.0
+export const keySteerRate = s => 6.4 * 2.5 ** ((s - 5) / 5);      // keyboard steer ramp (full lock per second): 3.1, 6.4, 16
 
 // ---- rumble (dual-rumble magnitudes 0..1, duration in ms) ----
 export const RUMBLE = {
