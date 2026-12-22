@@ -1,5 +1,5 @@
 // ================= INPUT =================
-// One abstraction for every device. Each device (the keyboard, each gamepad) produces a
+// One abstraction for every device. Each device (the keyboard, each gamepad, the touch screen) produces a
 // "frame" every tick:
 //   { gas 0..1, brake 0..1, steer -1..1 (+1 = left), drift, use, pause, start, reset, mute,
 //     up, down, left, right, ok, back, aim -1..1 (steers a rolling bomb, +1 = left), help }
@@ -7,10 +7,11 @@
 // player's racer input object { throttle, steer, drift, use }. Game logic only ever sees the
 // input object, never the device.
 //
-// Today there is one slot (keyboard + any gamepad). For split-screen, add a slot per player
+// Today there is one slot (keyboard + any gamepad + touch). For split-screen, add a slot per player
 // with one device each, e.g.  slots.push({ devices: ['pad:0'] })  and call applySlot(1, racer2.input).
 import { readPad, padActive } from './gamepad.js';
-import { sensGain, keySteerRate } from './config.js';
+import { readTouch, rampSteer, setTouch, touch, tilting } from './touch.js';
+import { sensGain } from './config.js';
 import { settings } from './settings.js';
 import { audioInit } from './audio.js';
 
@@ -25,6 +26,7 @@ addEventListener('keydown', e => {
   }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.code === 'Tab' && document.getElementById('menu').hidden) e.preventDefault();   // Tab shows the controls during a race
+  if (e.code && !/Volume|Power/.test(e.code)) setTouch(false);   // a real keyboard: hide the touch buttons
   if (!keys[e.code]) hits[e.code] = true;
   keys[e.code] = true; audioInit();
 });
@@ -36,7 +38,8 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // last (A/D or the arrows) keeps driving, the other pair steers the bomb. Pads use the right stick.
 let aiming = false, driveArrows = false;
 export const setAiming = on => { aiming = on; };
-export const aimLabel = () => (getActivePad() && lastDevice !== 'keyboard' ? 'Right stick' : driveArrows ? 'A / D' : '← / →');
+// how to steer the rolling bomb ('' = it can't be steered: the < > buttons are driving)
+export const aimLabel = () => (touch.on ? (tilting() ? '◀ ▶' : '') : getActivePad() && lastDevice !== 'keyboard' ? 'Right stick' : driveArrows ? 'A / D' : '← / →');
 let lastDevice = 'keyboard';
 let kbSteer = 0;   // keyboard steering ramps towards full lock at a speed set by keyboard sensitivity
 function readKeyboard(dt) {
@@ -44,9 +47,7 @@ function readKeyboard(dt) {
   const wasd = (K('KeyA') ? 1 : 0) - (K('KeyD') ? 1 : 0), arrows = (K('ArrowLeft') ? 1 : 0) - (K('ArrowRight') ? 1 : 0);
   if (!aiming && (wasd || arrows)) driveArrows = !wasd;
   const dir = aiming ? (driveArrows ? arrows : wasd) : Math.max(-1, Math.min(1, wasd + arrows));
-  const want = dir * Math.min(1, sensGain(settings.keySens));
-  const step = keySteerRate(settings.keySens) * dt;
-  kbSteer = want === 0 ? 0 : Math.abs(want - kbSteer) <= step ? want : kbSteer + Math.sign(want - kbSteer) * step;
+  kbSteer = rampSteer(kbSteer, dir, settings.keySens, dt);
   const f = {
     gas: (K('KeyW') || K('ArrowUp')) ? 1 : 0,
     brake: (K('KeyS') || K('ArrowDown')) ? 1 : 0,
@@ -76,7 +77,7 @@ export function getActivePad() {
 }
 export const connectedPads = () => (navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []);
 
-export const slots = [{ devices: ['keyboard', 'pad:any'] }];
+export const slots = [{ devices: ['keyboard', 'pad:any', 'touch'] }];
 
 // read every device once per tick, call before anything asks for input
 export function pollInput(dt = 1 / 60) {
@@ -84,12 +85,13 @@ export function pollInput(dt = 1 / 60) {
   frames.keyboard = readKeyboard(dt);
   if (Object.values(keys).some(Boolean)) lastDevice = 'keyboard';
   const seen = new Set(['keyboard']);
+  if (touch.on) { frames.touch = readTouch(dt, aiming); seen.add('touch'); }
   for (const gp of connectedPads()) {
     const id = 'pad:' + gp.index;
     const f = readPad(gp); seen.add(id);
     f.steer = Math.max(-1, Math.min(1, f.steer * sensGain(settings.padSens)));   // controller sensitivity
     frames[id] = f;
-    if (padActive(gp)) { audioInit(); lastDevice = 'pad'; }   // starts sound in browsers that accept pad input as a gesture (Firefox)
+    if (padActive(gp)) { audioInit(); setTouch(false); lastDevice = 'pad'; }   // starts sound in browsers that accept pad input as a gesture (Firefox)
     if (!frames['pad:' + activePad] || padActive(gp)) activePad = gp.index;
   }
   // a vanished pad keeps activePad until another pad is used, so the disconnect handler can tell

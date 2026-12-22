@@ -216,7 +216,11 @@ flowchart LR
 | Restart after the race | Enter | Start |
 | Mute | M | pause menu → Settings |
 
-Steering sensitivity (1 to 10) for the controller and the keyboard is under Settings → Controls.
+**On a phone or tablet:** tilt to steer, GAS and BRAKE under your right thumb. Both pedals together in a
+bend drift (let go of BRAKE for the turbo), and tapping the item slot uses the item. Without a tilt sensor,
+or if you pick Buttons in Settings → Controls, `<` `>` buttons appear on the left. Best held sideways.
+
+Steering sensitivity (1 to 10) for the controller, the keyboard and touch is under Settings → Controls.
 
 **About controllers:** browsers only show a gamepad to a page after you press one of its buttons
 while the page is open. Rumble works in Chromium-based browsers (Chrome, Edge, Brave).

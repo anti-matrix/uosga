@@ -14,6 +14,10 @@ export const NAV_THRESHOLD = 0.5;     // stick tilt that counts as a menu up/dow
 export const SENS_DEFAULT = 5, SENS_V = 2;
 export const sensGain = s => 0.6 * (1 / 0.6) ** ((s - 5) / 5);    // share of full lock: 1 → 0.40, 5 → 0.6, 10 → 1.0
 export const keySteerRate = s => 6.4 * 2.5 ** ((s - 5) / 5);      // keyboard steer ramp (full lock per second): 3.1, 6.4, 16
+// touch (touch.js). dead: degrees of tilt ignored around level · curve: as STEER_CURVE · smooth: seconds
+// the tilt reading is averaged over · seam: half width (px) of the strip between the pedals that presses both
+export const TILT = { dead: 2, curve: 1.4, smooth: 0.06, seam: 14 };
+export const tiltFull = s => 30 * 0.6 ** ((s - 5) / 5);           // degrees of tilt for full lock: 1 → 45, 5 → 30, 10 → 18
 
 // ---- rumble (dual-rumble magnitudes 0..1, duration in ms) ----
 export const RUMBLE = {

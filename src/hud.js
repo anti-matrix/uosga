@@ -4,6 +4,7 @@ import { $, clamp } from './utils.js';
 import { S, track } from './track.js';
 import { missiles, balls, TRIPLE } from './items.js';
 import { aimLabel } from './input.js';
+import { touch } from './touch.js';
 import { game } from './game.js';
 
 export const ordinal = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
@@ -72,7 +73,7 @@ export function updateHUD() {
   $('warn').textContent = warn; $('warn').style.display = warn ? 'block' : 'none';
   const bomb = !player.finished && balls.some(b => b.owner === player);
   $('bombTag').style.display = bomb ? 'block' : 'none';
-  if (bomb) $('bombTag').textContent = `BOMB: ${aimLabel()} steer · item button blows it up`;
+  if (bomb) $('bombTag').textContent = `BOMB: ${aimLabel() ? aimLabel() + ' steer · ' : ''}${touch.on ? 'tap the item slot to blow' : 'item button blows'} it up`;
 
   mctx.clearRect(0, 0, 300, 300);
   mctx.lineJoin = 'round';

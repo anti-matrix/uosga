@@ -4,6 +4,7 @@
 // and the mouse. Also handles controller hot-plug messages.
 import { game } from './game.js';
 import { pressed, getActivePad, getActivePadIndex, setTextCapture } from './input.js';
+import { touch, askTilt } from './touch.js';
 import { REMAP_STEPS, startCapture, stopCapture, pollCapture, getLayout, setLayout, clearLayout, needsRemap, describeBinding } from './gamepad.js';
 import { rumbleEnabled, toggleRumble, canRumble } from './rumble.js';
 import { isMuted, toggleMute, blip } from './audio.js';
@@ -39,7 +40,7 @@ const bar = v => '▮'.repeat(v) + '▯'.repeat(10 - v);
 function titleScreen() {
   return {
     title: 'UOSGA', logo: true, cls: 'title',
-    text: '<div class="tag">Arcade kart racing · 5 tracks</div><div class="hintline">Press <b>Tab</b> during a race to show the controls.</div>',
+    text: '<div class="tag">Arcade kart racing · 5 tracks</div><div class="hintline kbd">Press <b>Tab</b> during a race to show the controls.</div>',
     items: [
       { label: 'Race', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
       ...(extra.online ? [{ label: 'Online', run: () => show('online') }] : []),
@@ -89,7 +90,7 @@ function tracksScreen() {
 
 function mainScreen() {
   return {
-    title: 'Paused', text: `<b>${esc(track.def.name)}</b> · ${MODE_NAME[settings.mode]} · lap ${Math.max(1, Math.min(game.player.lap, track.laps))}/${track.laps}<div class="hintline">Press <b>Tab</b> while racing to show or hide the controls.</div>`,
+    title: 'Paused', text: `<b>${esc(track.def.name)}</b> · ${MODE_NAME[settings.mode]} · lap ${Math.max(1, Math.min(game.player.lap, track.laps))}/${track.laps}<div class="hintline kbd">Press <b>Tab</b> while racing to show or hide the controls.</div>`,
     items: [
       { label: 'Resume', run: closeMenu },
       { label: 'Restart', run: () => { closeMenu(); hooks.restart(); } },
@@ -118,7 +119,29 @@ function sensItem(key, label) {
   return { html: `<span class="nm">${label}</span><span class="sens">◀ ${bar(settings[key])} ${settings[key]} ▶</span>`, run: () => change(settings[key] >= 10 ? -9 : 1), adjust: change };
 }
 
+function touchControls() {
+  const tilt = settings.steer === 'tilt';
+  const flip = () => { settings.steer = tilt ? 'buttons' : 'tilt'; saveSettings(); if (!tilt) askTilt(); show('controls', sel); };
+  return {
+    title: 'Controls',
+    text: `${tilt && !touch.tilt ? 'No tilt sensor found (or the browser blocks it), so &lt; &gt; buttons are used.' : ''}
+      <table>
+        <tr><td>Steer</td><td>${tilt && touch.tilt ? 'tilt the phone like a steering wheel' : '&lt; &gt; on the left'}</td></tr>
+        <tr><td>Drive</td><td>GAS and BRAKE on the right</td></tr>
+        <tr><td>Drift</td><td>GAS + BRAKE together in a bend (or your thumb between them), let go of BRAKE for turbo</td></tr>
+        <tr><td>Use item</td><td>tap the item slot (again: blow up your bomb)</td></tr>
+        <tr><td>Back to track</td><td>↺ at the top</td></tr>
+      </table>`,
+    items: [
+      { html: `<span class="nm">Steering</span><span class="sens">◀ ${tilt ? 'Tilt' : 'Buttons'} ▶</span>`, run: flip, adjust: flip },
+      sensItem('touchSens', 'Sensitivity'),
+      { label: 'Back', run: back },
+    ],
+  };
+}
+
 function controlsScreen() {
+  if (touch.on) return touchControls();
   const gp = getActivePad();
   let status;
   if (!gp) status = 'No controller detected. Browsers only expose a gamepad after you <b>press a button</b> on it while this page is open.';
@@ -215,6 +238,12 @@ export function show(name, selIndex = 0) {
   if (def.logo) $('menuTitle').innerHTML = `<img src="${logoUrl}" alt="${esc(def.title)}">`; else $('menuTitle').textContent = def.title;
   $('menuText').innerHTML = def.text;
   $('menuHint').textContent = def.hint || '↑ ↓ / D-pad move · Enter / A select · Esc / B back';
+  // touch: letters to tap for text fields (def.keys), as there is no keyboard to type on
+  if (def.keys && touch.on) {
+    const k = document.createElement('div'); k.className = 'keys';
+    for (const ch of def.keys) { const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.textContent = ch === ' ' ? '␣' : ch; b.addEventListener('click', () => def.capture(ch)); k.appendChild(b); }
+    $('menuText').appendChild(k);
+  }
   const box = $('menuItems'); box.innerHTML = '';
   items.forEach((it, i) => {
     const b = document.createElement('button');
@@ -231,6 +260,7 @@ export function show(name, selIndex = 0) {
   });
   $('menu').hidden = false;
   highlight();
+  if (def.keys && touch.on && sel > 0) box.children[sel].scrollIntoView({ block: 'nearest' });   // code complete: bring Join up
 }
 function highlight() { [...$('menuItems').children].forEach((b, i) => b.classList.toggle('sel', i === sel)); }
 function move(d) {

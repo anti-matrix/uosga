@@ -7,6 +7,7 @@ import { settings, saveSettings } from '../settings.js';
 import { TRACKS } from '../tracks.js';
 import { registerScreen, show, refreshScreen, menuScreen, esc, hexc } from '../menu.js';
 import { toast } from '../hud.js';
+import { touch } from '../touch.js';
 import { blip } from '../audio.js';
 import { session, ui, me, freeKarts } from './session.js';
 import { hostRoom, allReady, closeHost } from './host.js';
@@ -20,6 +21,7 @@ let hooks = { toTitle() {}, startTrack() {}, results: () => null };
 let msg = { title: '', text: '' }, wait = { text: '', cancel: null };
 let edit = null;       // { title, value, chars, max, min, pick, done(value), cancel(), doneLabel }
 
+const TAP_KEYS = 'abcdefghijklmnopqrstuvwxyz0123456789 -_.';
 const LEVELS = Object.keys(AI_LEVELS);
 
 export function initNet(h) {
@@ -126,7 +128,7 @@ function editScreen() {
   return {
     title: e.title,
     text: `<div class="field ${isCode ? 'code' : ''}">${value}</div>
-      <div class="hintline">Type on the keyboard (paste works too), or choose letters with ◀ ▶ and press A.</div>`,
+      <div class="hintline kbd">Type on the keyboard (paste works too), or choose letters with ◀ ▶ and press A.</div>`,
     items: [
       { html: `<span class="nm">Letter</span><span class="sens">◀ ${esc(shownCh)} ▶</span>`, run: () => { add(ch); show('textedit', 0); },
         adjust: d => { e.pick = (e.pick + d + e.chars.length) % e.chars.length; show('textedit', 0); } },
@@ -134,10 +136,11 @@ function editScreen() {
       { label: e.doneLabel || 'Done', run: () => e.done(e.value.trim()), disabled: !ok },
       { label: 'Cancel', run: e.cancel },
     ],
+    keys: isCode ? CODE_ALPHABET : TAP_KEYS,
     // keyboard: letters go straight into the field and the selection jumps to Done
     capture: key => {
       if (key === 'Backspace') e.value = e.value.slice(0, -1);
-      else add(isCode ? key.toUpperCase() : key);
+      else add(isCode || (touch.on && /(^|[ ._-])$/.test(e.value)) ? key.toUpperCase() : key);   // tapped names get their capitals
       show('textedit', e.value.trim().length >= e.min ? 2 : 0);
     },
     back: e.cancel,

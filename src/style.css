@@ -116,3 +116,55 @@ textarea.report{display:block;box-sizing:border-box;width:100%;height:200px;marg
 #netdebug{position:fixed;left:10px;top:80px;z-index:70;white-space:pre;font:12px/1.35 ui-monospace,Consolas,monospace;color:#bfffcf;background:rgba(0,0,0,.6);padding:6px 9px;border-radius:6px;pointer-events:none;display:none}
 #nametags{position:fixed;inset:0;pointer-events:none}
 #item .n{position:absolute;right:-10px;bottom:-10px;font-size:20px;line-height:1;color:#fff;background:#1f6fe0;border:3px solid #fff;border-radius:12px;padding:3px 7px}
+
+/* ---- touch (phones, tablets): body.touch is set by touch.js ---- */
+#touch{display:none}
+body.touch{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;touch-action:none;
+  --l:max(16px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right));--b:max(14px,env(safe-area-inset-bottom));--t:max(8px,env(safe-area-inset-top));--a:76px;--p:88px}
+body.touch #touch{display:block;position:fixed;inset:0;touch-action:none;color:#fff;font-weight:900;text-shadow:0 2px 0 rgba(0,0,0,.6)}
+body.touch.in-menu #touch{display:none}
+#touch button{position:absolute;top:var(--t);width:44px;height:40px;padding:0;font:900 17px/1 system-ui,sans-serif;color:#fff;background:rgba(20,16,46,.5);border:2px solid rgba(255,255,255,.7);border-radius:12px}
+#tPause{left:calc(50% - 50px)}
+#tReset{left:calc(50% + 6px)}
+#tArrows,#tPedals{position:absolute;bottom:var(--b);display:flex;gap:10px;align-items:flex-end}
+#tArrows{left:var(--l);visibility:hidden}
+#touch.arrows #tArrows{visibility:visible}
+#tPedals{right:var(--r)}
+#touch b{display:flex;align-items:center;justify-content:center;box-sizing:border-box;border:3px solid rgba(255,255,255,.75);border-radius:18px;background:rgba(20,16,46,.45)}
+#tArrows b{width:var(--a);height:var(--a);font-size:38px}
+#tPedals b{width:var(--p);font-size:15px;letter-spacing:.04em}
+#tBrake{height:96px;color:#ffb39e}
+#tGas{height:124px;color:#ffd97a}
+#tArrows b.on{background:rgba(53,214,255,.6)}
+#tBrake.on{background:rgba(232,80,26,.8);color:#fff}
+#tGas.on{background:rgba(255,194,26,.8);color:#fff}
+#tPedals.drift b{background:rgba(255,79,216,.75);border-color:#fff;color:#fff}
+body.touch .tl{top:var(--t);left:var(--l);font-size:18px}
+body.touch #pos{top:var(--t);right:var(--r);font-size:44px}
+body.touch #mini{top:calc(var(--t) + 48px);right:var(--r);width:108px;height:108px}
+body.touch #item{top:auto;left:var(--l);bottom:calc(var(--b) + var(--a) + 14px);transform:none;box-sizing:border-box;width:76px;height:76px}
+body.touch #item img{width:58px;height:58px}
+body.touch #bars{bottom:var(--b);left:calc(50% - 118px);width:110px;font-size:10px}
+body.touch #bars .bar{height:8px;margin:2px 0 4px}
+body.touch #speed{bottom:var(--b);right:auto;left:calc(50% + 8px);font-size:28px;white-space:nowrap}
+body.touch #speed small{font-size:12px}
+body.touch #shieldTag{top:calc(var(--t) + 48px)}
+body.touch #warn{top:calc(var(--t) + 74px);font-size:17px;white-space:nowrap}
+body.touch #slowTag,body.touch #bombTag{top:calc(var(--t) + 98px)}
+body.touch #bombTag{font-size:14px}
+body.touch #toast{top:calc(var(--t) + 48px);white-space:normal;text-align:center;width:max-content;max-width:min(460px,62vw);font-size:14px;box-sizing:border-box}
+body.touch #help,body.touch .kbd,body.touch #menuHint{display:none}
+body.touch #menu .panel{touch-action:pan-y;padding:14px 18px;max-height:94vh;max-height:94dvh;box-sizing:border-box}
+body.touch #menu h1{font-size:26px;margin-bottom:8px}
+body.touch #menu.title h1 img{max-width:min(380px,95vh)}
+body.touch #menuText:has(.keys) + #menuItems button:first-child{display:none}   /* the letter picker: letters are tapped instead */
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:5px;margin-top:8px}
+body.touch #menu .field{margin:4px 0;padding:4px 12px}
+body.touch #menu .field.code .slot{width:42px;height:42px;font-size:26px}
+.keys button{font:800 18px/1 system-ui,sans-serif;height:36px;padding:0;color:#fff;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);border-radius:8px}
+@media(orientation:portrait){
+  body.touch{--a:66px;--p:80px}
+  body.touch #bars,body.touch #speed{bottom:calc(var(--b) + 176px)}
+  body.touch #bombTag{top:calc(var(--t) + 170px)}
+  body.touch #center{font-size:52px}
+}

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>UOSGA</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#14102e">
@@ -20,10 +20,15 @@
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
+<div id="touch">
+  <button id="tPause" type="button" tabindex="-1" aria-label="Pause">II</button><button id="tReset" type="button" tabindex="-1" aria-label="Back to track">↺</button>
+  <div id="tArrows"><b id="tLeft">&lt;</b><b id="tRight">&gt;</b></div>
+  <div id="tPedals"><b id="tBrake">BRAKE</b><b id="tGas">GAS</b></div>
+</div>
 <div id="hud">
   <div class="tl"><div>LAP <span id="lap">1/3</span></div><div id="time">0:00.00</div></div>
   <div id="item"></div>
-  <div id="soundHint">Sound is off: click or press any key to turn it on</div><div id="shieldTag">SHIELD</div>
+  <div id="soundHint">Sound is off: tap, click or press any key to turn it on</div><div id="shieldTag">SHIELD</div>
   <div id="slowfx"></div>
   <div id="slowTag"></div>
   <div id="warn">⚠ MISSILE LOCKED ON YOU</div>

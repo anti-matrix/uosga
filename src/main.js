@@ -13,11 +13,12 @@ import { useItem, resetItems, buildItems, updateBoxesAndPads, updateMissiles, up
 import { updateParts, clearParts } from './particles.js';
 import { clearSkids } from './effects.js';
 import { pollInput, pressed, applySlot, setAiming } from './input.js';
+import { touch, tilting, goFull } from './touch.js';
 import { $ } from './utils.js';
 import { updateRumble } from './rumble.js';
 import { initMenu, menuOpen, menuScreen, openMenu, updateMenu, refreshMenu, refreshScreen, closeMenu } from './menu.js';
 import { blip, updateAudio, toggleMute, fanfare, podiumJingle, loseJingle, warpSound, landSound, bumpSound, slipSound, fallSound, jumpSound } from './audio.js';
-import { showMsg, updateMsg, updateHUD, buildMinimap, ordinal, fmtTime } from './hud.js';
+import { showMsg, updateMsg, updateHUD, buildMinimap, ordinal, fmtTime, toast } from './hud.js';
 import { initCamera, updateCamera, setCameraMode } from './camera.js';
 import { recordResult } from './progress.js';
 import { startConfetti, stopConfetti } from './results.js';
@@ -69,7 +70,17 @@ function startTrack(i, title = false, online = null) {
   document.body.classList.toggle('in-menu', title);
   if (online) showMsg(`<small class="trk">${def.name} · Online</small>GET READY`, 3);
   else if (!title) showMsg(`<small class="trk">${def.name} · ${MODE_NAME[settings.mode]}</small>3`, 1); else showMsg('', 0);
+  if (!title) touchStart();
 }
+// phones: full screen, and once per visit a word on how to drive
+let taught = false;
+function touchStart() {
+  goFull(true);
+  if (!touch.on || taught) return;
+  taught = true;
+  toast(`${innerHeight > innerWidth ? 'Best with the phone sideways. ' : ''}${tilting() ? 'Tilt to steer' : 'Steer with < >'} · GAS + BRAKE together in a bend: drift · tap the item slot to use it`, 6);
+}
+events.on('notilt', () => toast('No access to the tilt sensor: steer with < >', 4));
 const modeLabel = () => (game.net ? 'Online' : MODE_NAME[settings.mode]);
 const restartRace = () => startTrack(track.index);
 
