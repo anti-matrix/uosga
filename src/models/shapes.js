@@ -106,6 +106,16 @@ export function disc(rx, ry = rx, per = 24, q = 1) {
   return build(pos, idx, nor);
 }
 
+// carved mask facing +Z: outline(angle) = its edge, relief(x, y) = height of the surface, back = thickness of the rim
+export function maskGeo(outline, relief, { per = 72, rings = 20, back = 0.12, q = 1 } = {}) {
+  const P = segs(per, q, 24), N = segs(rings, q, 6), R = [], A = Array.from({ length: P }, (_, j) => j / P * Math.PI * 2);
+  const ring = (s, dz) => A.map(a => { const r = outline(a) * s, x = Math.cos(a) * r, y = Math.sin(a) * r; return V(x, y, relief(x, y) + dz); });
+  const edge = (s, dz) => A.map(a => { const r = outline(a), x = Math.cos(a) * r, y = Math.sin(a) * r; return V(x * s, y * s, relief(x * 0.97, y * 0.97) + dz); });
+  for (let i = 1; i <= N; i++) R.push(ring(i / N * 0.97, 0));
+  R.push(edge(1, -0.02), edge(1.012, -0.05), edge(1, -back), edge(0.9, -back - 0.02));       // rolled edge, then the thickness
+  return flip(skin(R, P, V(0, 0, relief(0, 0)), null));
+}
+
 // ---------- changing shapes ----------
 export function flip(g) { const i = g.index.array; for (let k = 0; k < i.length; k += 3) { const t = i[k]; i[k] = i[k + 1]; i[k + 1] = t; } g.computeVertexNormals(); return g; }
 // moves every point with fn(p) and smooths again (bulge, pinch, bend, taper)

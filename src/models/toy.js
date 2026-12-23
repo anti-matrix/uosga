@@ -17,13 +17,21 @@ export const SURF = {
 const SIZE = 1024;
 export const CELLS = { white: [0, 0, 32, 32], badge: [40, 0, 256, 256] };
 for (let n = 1; n <= 9; n++) CELLS['n' + n] = [304 + (n - 1) % 5 * 136, n > 5 ? 136 : 0, 128, 128];
+const PAINT = [];                                       // cells painted by the characters
 const tex = logoTex(BADGE, SIZE, SIZE, (g, w, h, put) => {
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#14102e'; g.fillRect(...CELLS.badge); put(CELLS.badge[0], CELLS.badge[1], 256);
   g.fillStyle = '#14102e'; g.font = 'italic 900 104px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let n = 1; n <= 9; n++) { const [x, y, cw, ch] = CELLS['n' + n]; g.fillText(String(n), x + cw / 2 - 4, y + ch / 2 + 6); }
+  for (const f of PAINT) f(g);
 });
 tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+// a character's own cell: draw(ctx, width) paints it
+export function paintCell(name, rect, draw) {
+  CELLS[name] = rect;
+  const f = g => { g.save(); g.beginPath(); g.rect(...rect); g.clip(); g.translate(rect[0], rect[1]); draw(g, rect[2]); g.restore(); };
+  PAINT.push(f); f(tex.image.getContext('2d')); tex.needsUpdate = true;
+}
 
 // ---------- the one material all toys share ----------
 // aSurf carries the surface per point. Diffuse light is capped with its hue kept: strong sun would
@@ -40,8 +48,8 @@ toyMat.onBeforeCompile = sh => {
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vSurf.w;')
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vSurf.z;')
-    .replace('#include <opaque_fragment>', `float pk = max( totalDiffuse.r, max( totalDiffuse.g, totalDiffuse.b ) ), lim = 0.42;
-	if ( pk > lim ) outgoingLight -= totalDiffuse * ( 1.0 - ( lim + ( pk - lim ) / ( 1.0 + ( pk - lim ) * 2.6 ) ) / pk );
+    .replace('#include <opaque_fragment>', `float pk = max( totalDiffuse.r, max( totalDiffuse.g, totalDiffuse.b ) ), lim = 0.5;
+	if ( pk > lim ) outgoingLight -= totalDiffuse * ( 1.0 - ( lim + ( pk - lim ) / ( 1.0 + ( pk - lim ) * 2.3 ) ) / pk );
 	#include <opaque_fragment>`);
 };
 toyMat.customProgramCacheKey = () => 'toy';
