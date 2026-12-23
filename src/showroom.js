@@ -35,12 +35,14 @@ export function startShowroom() {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8a8f9c, roughness: 0.8 })); floor.receiveShadow = true;
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.5, 0.16, 72), new THREE.MeshStandardMaterial({ color: 0xd9dce4, roughness: 0.5, map: canvasTex(8, 8, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); }) }));
   disc.position.y = -0.08; disc.receiveShadow = true; floor.position.y = -0.16; scene.add(floor, disc);
+  // backdrop: a plain scene.background would count as glowing and bloom over the model
+  const back = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 16), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false })); scene.add(back);
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:14px;top:12px;color:#fff;font:600 14px/1.5 system-ui;text-shadow:0 1px 3px #000;white-space:pre-line;pointer-events:none;max-width:70vw';
   document.body.appendChild(box);
   let pick = 5, view = 'front', look = 'studio', turn = true, ang = 0, t = 0, black = false, hopV = 0;
   const on = new Set(), dark = new THREE.MeshBasicMaterial({ color: 0x000000 });
-  const setLook = n => { look = n; applyLight(LOOKS[n]); setGrade(LOOKS[n].grade); };
+  const setLook = n => { look = n; applyLight(LOOKS[n]); setGrade(LOOKS[n].grade); back.material.color.set(LOOKS[n].sky[1]); };
   const select = i => { pick = i; allRacers.forEach((r, k) => { r.mesh.visible = k === i; r.reset(); }); game.player = allRacers[i]; };
   const act = k => { if (k === 'j') { hopV = 5; return; } if (on.has(k)) on.delete(k); else on.add(k); };
   const setView = v => { view = v; turn = false; ang = 0; };

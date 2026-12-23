@@ -257,6 +257,8 @@ export function racerVisuals(r, dt, gy, steer, throttle) {
   for (const { w, r: rad } of wheels) w.rotation.x += r.speed * dt / rad;
   for (const f of fronts) f.rotation.y = clamp(steer, -1, 1) * 0.45;
   ud.exhaust.emissiveIntensity += ((r.boost > 0 ? 1.6 : r.speed > 30 ? 0.25 : 0) - ud.exhaust.emissiveIntensity) * Math.min(1, 6 * dt);
+  ud.hot.visible = ud.exhaust.emissiveIntensity > 0.02;
+  ud.wheel.rotation.z = -clamp(steer, -1, 1) * 0.9;
   if (r.nitro > 0) r.nitro -= dt;
   for (const fl of ud.flames) {
     fl.visible = r.boost > 0;
