@@ -36,6 +36,7 @@ export function applyLight(theme) {
   scene.fog.color.set(theme.fog[0]); scene.fog.near = theme.fog[1]; scene.fog.far = theme.fog[2];
   scene.background.set(theme.sky[1]);
   rimU.value.set(L.rim[0]).multiplyScalar(L.rim[1]);
+  bounceU.value = L.bounce ?? 1;
   const s = envScene(theme), old = envRT;
   pmrem ||= new THREE.PMREMGenerator(renderer);
   envRT = pmrem.fromScene(s, 0.02);
@@ -45,6 +46,7 @@ export function applyLight(theme) {
 }
 
 // thin band of light round the silhouette, stronger on top: lifts a kart off the road behind it
+export const bounceU = { value: 1 };                    // light.bounce: 0 = grey fill light on toys, 1 = fully coloured
 const rimU = { value: new THREE.Color(0, 0, 0) };
 export function addRim(m) {
   m.onBeforeCompile = sh => {

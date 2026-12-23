@@ -78,7 +78,11 @@ export function tube(pts, radii, { per = 10, steps = 16, closed = false, flat = 
   const R = t => { if (!Array.isArray(radii)) return radii; const u = t * (radii.length - 1), i = Math.min(radii.length - 2, Math.floor(u)); return mix(radii[i], radii[i + 1], smooth(0, 1, u - i)); };
   const ring = (c, i, r) => Array.from({ length: P }, (_, j) => { const a = j / P * Math.PI * 2; return c.clone().addScaledVector(F.normals[i], Math.cos(a) * r).addScaledVector(F.binormals[i], Math.sin(a) * r * flat); });
   const rings = []; for (let i = 0; i <= N; i++) rings.push(ring(curve.getPointAt(i / N), i, R(i / N)));
-  if (closed) return skin(rings, P);
+  if (closed) {                                          // first and last ring are the same place: share their normals, no seam
+    const g = skin(rings, P), m = g.attributes.normal, o = N * P;
+    for (let j = 0; j < P; j++) { _v.set(m.getX(j) + m.getX(o + j), m.getY(j) + m.getY(o + j), m.getZ(j) + m.getZ(o + j)).normalize(); m.setXYZ(j, _v.x, _v.y, _v.z); m.setXYZ(o + j, _v.x, _v.y, _v.z); }
+    return g;
+  }
   const cap = (i, s) => { const r = R(i / N), c = curve.getPointAt(i / N), T = F.tangents[i]; return [0.5, 0.85].map(k => ring(c.clone().addScaledVector(T, s * r * k * 0.9), i, r * Math.sqrt(1 - k * k))); };
   const a = curve.getPointAt(0), b = curve.getPointAt(1);
   if (!round) return skin(rings, P, a, b);
@@ -106,20 +110,32 @@ export function disc(rx, ry = rx, per = 24, q = 1) {
   return build(pos, idx, nor);
 }
 
-// carved mask facing +Z: outline(angle) = its edge, relief(x, y) = height of the surface, back = thickness of the rim
-export function maskGeo(outline, relief, { per = 72, rings = 20, back = 0.12, q = 1 } = {}) {
-  const P = segs(per, q, 24), N = segs(rings, q, 6), R = [], A = Array.from({ length: P }, (_, j) => j / P * Math.PI * 2);
-  const ring = (s, dz) => A.map(a => { const r = outline(a) * s, x = Math.cos(a) * r, y = Math.sin(a) * r; return V(x, y, relief(x, y) + dz); });
-  const edge = (s, dz) => A.map(a => { const r = outline(a), x = Math.cos(a) * r, y = Math.sin(a) * r; return V(x * s, y * s, relief(x * 0.97, y * 0.97) + dz); });
-  for (let i = 1; i <= N; i++) R.push(ring(i / N * 0.97, 0));
-  R.push(edge(1, -0.02), edge(1.012, -0.05), edge(1, -back), edge(0.9, -back - 0.02));       // rolled edge, then the thickness
-  return flip(skin(R, P, V(0, 0, relief(0, 0)), null));
+// carved mask facing +Z: a round sheet of rings, place(u, v) puts each point of the sheet in space. radius(angle) = size of
+// the sheet, hole(u, v) = leave this out (eye sockets). userData.sheet keeps u, v per point for the paint
+export function maskGeo(place, radius, hole, { per = 96, rings = 24, q = 1 } = {}) {
+  const P = segs(per, q, 24), N = segs(rings, q, 7), uv = [], R = [];
+  const at = (u, v) => { uv.push(u, v); return place(u, v); };
+  for (let i = 1; i <= N; i++) R.push(Array.from({ length: P }, (_, j) => { const a = j / P * Math.PI * 2, r = radius(a) * i / N; return at(Math.cos(a) * r, Math.sin(a) * r); }));
+  const g = flip(skin(R, P, at(0, 0), null)), x = g.index.array, keep = [];
+  for (let k = 0; k < x.length; k += 3) if (![0, 1, 2].every(c => hole(uv[x[k + c] * 2], uv[x[k + c] * 2 + 1]))) keep.push(x[k], x[k + 1], x[k + 2]);
+  g.setIndex(keep); g.userData.sheet = uv;
+  return g;
 }
+// rings of points (all the same length) joined into an open skin
+export const band = rings => skin(rings, rings[0].length);
 
 // ---------- changing shapes ----------
 export function flip(g) { const i = g.index.array; for (let k = 0; k < i.length; k += 3) { const t = i[k]; i[k] = i[k + 1]; i[k + 1] = t; } g.computeVertexNormals(); return g; }
 // moves every point with fn(p) and smooths again (bulge, pinch, bend, taper)
 export function deform(g, fn) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p, i); fn(_v); p.setXYZ(i, _v.x, _v.y, _v.z); } g.computeVertexNormals(); return g; }
+// drops the triangles whose middle fails keep(x, y, z): parts nobody can see
+export function cut(g, keep) {
+  const p = g.attributes.position, x = g.index ? g.index.array : [...Array(p.count).keys()], out = [], m = f => k => (f.call(p, x[k]) + f.call(p, x[k + 1]) + f.call(p, x[k + 2])) / 3;
+  const X = m(p.getX), Y = m(p.getY), Z = m(p.getZ);
+  for (let k = 0; k < x.length; k += 3) if (keep(X(k), Y(k), Z(k))) out.push(x[k], x[k + 1], x[k + 2]);
+  g.setIndex(out);
+  return g;
+}
 export function mirror(g) {                             // the other side (x)
   const m = g.clone(), p = m.attributes.position, n = m.attributes.normal;
   if (!m.index) m.setIndex([...Array(p.count).keys()]);

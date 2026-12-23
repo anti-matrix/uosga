@@ -62,7 +62,7 @@ export const KARTS = [
   { name: 'Moss',  color: 0x2fbf4f, suit: 0xffffff, number: 5, max: 40 },
   { name: 'Sunny', color: 0xffd400, suit: 0x222222, number: 4, max: 40.6 },
   { name: 'Bolt',  color: 0x2f7bff, suit: 0xffd400, number: 9, max: 40.5 },
-  { name: 'Comet', color: 0xff7a00, suit: 0x2255ff, number: 7, max: 40.4 },
+  { name: 'Comet', color: 0xff7a00, suit: 0x2255ff, number: 7, max: 40.4, char: 'comet' },
   { name: 'Nova',  color: 0xff4fa0, suit: 0xffffff, number: 6, max: 40.2 },
   { name: 'Rook',  color: 0x8a8f99, suit: 0xe8283a, number: 8, max: 39.8 },
 ];

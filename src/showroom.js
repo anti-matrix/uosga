@@ -26,9 +26,9 @@ const LOOKS = { studio: STUDIO, ...THEMES }, VIEWS = { front: 0.45, face: 0, sid
 const ACT = {
   q: ['steer left', r => { r.input.steer = 1; r.turn = 2; }], e: ['steer right', r => { r.input.steer = -1; r.turn = -2; }],
   d: ['drift', r => { r.drift = 1; r.driftCharge += 0.016; }], b: ['boost', r => { r.boost = 1; }], n: ['nitro', r => { r.boost = 1; r.nitro = 1; }],
-  h: ['hit (spin)', r => { r.spin = 1; }], s: ['shield', r => { r.shield = 5; }], g: ['orbit guard', r => { r.guard = 5; r.orbs = 3; }], j: ['hop', null],
+  h: ['hit (spin)', r => { r.spin = 1; }], s: ['shield', r => { r.shield = 5; }], g: ['orbit guard', r => { r.guard = 5; r.orbs = 3; }], j: ['hop', null], w: ['won', r => { r.finished = true; r.rank = 0; }], l: ['lost', r => { r.finished = true; r.rank = 7; }], z: ['full speed', r => { r.speed = 40; }],
 };
-const KEYS = '1-8 racer · F front  A straight on  V side  K back  C chase · Space stop/start turning · T light · X black silhouette · Q/E steer · D drift · B boost · N nitro · H hit · S shield · G guard · J hop · M head alone';
+const KEYS = '1-8 racer · F front  A straight on  V side  K back  C chase · Space stop/start turning · T light · X black silhouette · Q/E steer · D drift · B boost · N nitro · H hit · S shield · G guard · J hop · Z full speed · W won · L lost · M head alone';
 
 export function startShowroom() {
   document.getElementById('hud').style.display = 'none'; document.getElementById('menu').hidden = true;
@@ -44,7 +44,7 @@ export function startShowroom() {
   document.body.appendChild(box);
   // M: Comet's head on its own, close up
   const bust = new THREE.Group(), bustToy = bake(bust, (T, q) => { T.joint('body', null, 0, 1.15, 0); cometHead(T, 'body', 0, 0, 0, q); }, 2, [[26, 0.5]]); bust.visible = false; scene.add(bust);
-  let head = false;
+  let head = false, cam = null;                 // cam: [angle, distance, height, look height], for the clip tool
   let pick = 5, view = 'front', look = 'studio', turn = true, ang = 0, t = 0, black = false, hopV = 0;
   const on = new Set(), dark = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const setLook = n => { look = n; applyLight(LOOKS[n]); setGrade(LOOKS[n].grade); back.material.color.set(LOOKS[n].sky[1]); };
@@ -62,18 +62,19 @@ export function startShowroom() {
   const frame = dt => {
     const r = allRacers[pick]; t += dt;
     if (turn) ang += dt * 0.6;
-    Object.assign(r.input, { steer: 0, throttle: 0 }); r.turn = r.drift = 0;
+    r.finished = false; Object.assign(r.input, { steer: 0, throttle: 0 }); r.turn = r.drift = 0;
     for (const k of on) ACT[k][1](r);
     if (!on.has('d')) r.driftCharge = 0;
     for (const f of ['boost', 'spin', 'shield']) if (r[f] > 0) r[f] = Math.max(0, r[f] - dt);
     if (hopV || r.wy > 0) { hopV -= 25 * dt; r.wy += hopV * dt; if (r.wy <= 0) { r.wy = 0; hopV = 0; } }
-    r.y = r.wy; r.vy = hopV; r.air = r.wy > 0; r.speed = 0; r.heading = 0;
+    r.y = r.wy; r.vy = hopV; r.air = r.wy > 0; r.heading = 0; if (!on.has('z')) r.speed = 0;
     racerVisuals(r, dt, 0, r.input.steer, 0); updateParts(dt);
     disc.rotation.y = 0;
     const chase = view === 'chase', a = ang + (chase ? Math.PI : VIEWS[view]), d = chase ? 9 : head ? 2.9 : 6.2, hgt = chase ? 4.2 : head ? 1.45 : 2.1;
     camera.position.set(Math.sin(a) * d, hgt, Math.cos(a) * d);
     camera.fov = chase ? 70 : 42; camera.updateProjectionMatrix();
     if (chase) camera.lookAt(-Math.sin(a) * 6, 1.4, -Math.cos(a) * 6); else camera.lookAt(0, head ? 1.24 : 1.05, 0);
+    if (cam) { camera.position.set(Math.sin(cam[0]) * cam[1], cam[2], Math.cos(cam[0]) * cam[1]); camera.fov = 42; camera.updateProjectionMatrix(); camera.lookAt(0, cam[3], 0); }
     fitSun(0, 0, 0, head ? 3 : 8);
     scene.overrideMaterial = black ? dark : null; floor.visible = disc.visible = !black; scene.fog.near = black ? 900 : 60; scene.fog.far = black ? 1000 : 200;
     renderFrame();
@@ -84,5 +85,5 @@ export function startShowroom() {
   let stats = '', last = performance.now();
   const loop = now => { requestAnimationFrame(loop); frame(Math.min(0.05, (now - last) / 1000)); last = now; };
   requestAnimationFrame(loop);
-  window.__showroom = { bust: bustToy.toy.names, select, view: setView, act, look: setLook, black: v => { black = v; } };
+  window.__showroom = { bust: bustToy.toy.names, racers: allRacers, select, frame, reset: () => { on.clear(); hopV = 0; select(pick); }, cam: c => { cam = c; }, hide: () => { box.style.display = 'none'; }, view: setView, act, look: setLook, black: v => { black = v; } };
 }

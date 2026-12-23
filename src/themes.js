@@ -1,6 +1,7 @@
 // ================= THEMES =================
 // light (light.js): direction to the sun, sun, hemisphere fill [sky, ground, strength], env = strength of the
-// environment map, ground colour and soft panels reflected in it, rim light on karts.
+// environment map, ground colour and soft panels reflected in it, rim light on karts,
+// bounce = how much of the ground's colour the fill light puts on karts and characters (1 = all).
 // grade (post.js): exposure (also on Low), bloom, saturation, contrast, tint of shadows and lights, vignette.
 // Look of each track: sky, light, fog, procedural textures and which scenery to scatter.
 // All textures are painted on canvases at load time (no image files).
@@ -10,7 +11,7 @@ import { canvasTex, noise } from './utils.js';
 export const THEMES = {
   meadow: {
     sky: ['#1f74e4', '#a9dcff'], fog: ['#b4defc', 220, 1100],
-    light: { dir: [0.5, 0.68, 0.36], sun: [0xffedcf, 3.9], hemi: [0xf2f4ff, 0x8aa060, 1.3], env: 0.8, ground: '#4f8a38', rim: [0xfff2d8, 0.4],
+    light: { dir: [0.5, 0.68, 0.36], sun: [0xffedcf, 3.9], hemi: [0xf2f4ff, 0x8aa060, 1.3], env: 0.8, ground: '#4f8a38', bounce: 0.3, rim: [0xfff2d8, 0.4],
       panels: [[180, 50, 26, 10, 0xffffff, 1.0], [80, 35, 12, 16, 0xd8ecff, 1.4]] },
     grade: { exposure: 1.15, bloom: 0.35, sat: 1.08, contrast: 1.0, shadow: 0xfafaff, light: 0xfffcf6, vig: 0.16 },
     base: 'ground', ground: 'grass', road: { base: [85, 88, 94], line: '#f2f2f2', center: '#f5d142' },

@@ -8,6 +8,7 @@ import { scene } from './engine.js';
 import { angDiff, dirOf, rnd, clamp } from './utils.js';
 import { S, track, nearestIdx, groundAt, samplesFor, latOf, wrap } from './track.js';
 import { makeKart } from './kart.js';
+import { animateDriver, makeAnim } from './driver.js';
 import { spawn } from './particles.js';
 import { addSkid } from './effects.js';
 import { tryWarp } from './obstacles.js';
@@ -16,15 +17,16 @@ import { showMsg } from './hud.js';
 import { game, events } from './game.js';
 
 const _v = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const CAST = import.meta.env.DEV && new URLSearchParams(location.search).get('cast');      // dev: ?cast=comet puts one character in every kart
 const IDLE = { throttle: 0, steer: 0, drift: false, use: false, aim: 0 };
 
 export class Racer {
-  constructor(name, color, suit, isPlayer, baseMax, number) {
+  constructor(name, color, suit, isPlayer, baseMax, number, char) {
     Object.assign(this, {
       name, color, isPlayer, baseMax, number,
       remote: false,   // online: driven by another computer, drawn from network state (never simulated here)
       human: false,    // online: a person (local or remote) rather than an AI kart
-      mesh: makeKart(color, suit, number), pos: new THREE.Vector3(),
+      mesh: makeKart(color, suit, number, char), pos: new THREE.Vector3(),
       // written by input.js (player) or ai.js; game logic never knows which device is used
       input: { throttle: 0, steer: 0, drift: false, use: false, aim: 0 }   // aim: steers a rolling bomb
     });
@@ -43,7 +45,7 @@ export class Racer {
       lapStart: 0, lapTimes: [], shield: 0, nitro: 0, guard: 0, orbs: 0, lastItem: null, charges: 0, shove: 0,
     });
     Object.assign(this.input, IDLE);
-    this.mesh.userData.body.rotation.set(0, 0, 0);
+    const ud = this.mesh.userData; ud.body.rotation.set(0, 0, 0); if (ud.anim) Object.assign(ud.anim, makeAnim());
   }
   get progress() { return this.lap * N + this.idx; }
 }
@@ -52,7 +54,7 @@ export class Racer {
 // The order is the starting grid: the player starts 6th.
 export function createRacers() {
   game.racers = KARTS.map((k, i) => {
-    const me = i === PLAYER_KART, r = new Racer(me ? 'You' : k.name, k.color, k.suit, me, me ? PLAYER_MAX : k.max, k.number);
+    const me = i === PLAYER_KART, r = new Racer(me ? 'You' : k.name, k.color, k.suit, me, me ? PLAYER_MAX : k.max, k.number, CAST || k.char);
     r.kart = i;
     return r;
   });
@@ -258,7 +260,8 @@ export function racerVisuals(r, dt, gy, steer, throttle) {
   for (const f of fronts) f.rotation.y = clamp(steer, -1, 1) * 0.45;
   ud.exhaust.emissiveIntensity += ((r.boost > 0 ? 1.6 : r.speed > 30 ? 0.25 : 0) - ud.exhaust.emissiveIntensity) * Math.min(1, 6 * dt);
   ud.hot.visible = ud.exhaust.emissiveIntensity > 0.02;
-  ud.wheel.rotation.z = -clamp(steer, -1, 1) * 0.9;
+  ud.wheel.rotation.z += (-clamp(steer, -1, 1) * 0.9 - ud.wheel.rotation.z) * Math.min(1, 14 * dt);
+  if (ud.anim) animateDriver(r, ud, dt, steer);
   if (r.nitro > 0) r.nitro -= dt;
   for (const fl of ud.flames) {
     fl.visible = r.boost > 0;

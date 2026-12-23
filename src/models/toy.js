@@ -3,7 +3,7 @@
 // rubber...) and hangs on a joint; bake() merges all of it into a single skinned mesh whose bones are the joints.
 // So a whole kart with its driver is one draw call, and moving a joint still moves its parts.
 import * as THREE from 'three';
-import { addRim } from '../light.js';
+import { addRim, bounceU } from '../light.js';
 import { BADGE, logoTex } from '../logo.js';
 
 // ---------- surfaces: roughness, metalness, clearcoat, glow ----------
@@ -39,7 +39,7 @@ export function paintCell(name, rect, draw) {
 export const toyMat = addRim(new THREE.MeshPhysicalMaterial({ map: tex, vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.18 }));
 const rim = toyMat.onBeforeCompile;
 toyMat.onBeforeCompile = sh => {
-  rim(sh);
+  rim(sh); sh.uniforms.uBounce = bounceU;             // how much colour the light from the ground keeps (green chins)
   // rim light in the part's own colour, or flat tops seen edge-on go pale
   sh.fragmentShader = sh.fragmentShader.replace('outgoingLight += uRim * rimF', 'outgoingLight += uRim * mix( diffuseColor.rgb, vec3( 1.0 ), 0.25 ) * rimF');
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSurf; varying vec4 vSurf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
@@ -47,6 +47,9 @@ toyMat.onBeforeCompile = sh => {
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vSurf.w;')
+    .replace('#include <common>', '#include <common>\nuniform float uBounce;')
+    .replace('#include <lights_fragment_end>', `irradiance = mix( vec3( dot( irradiance, vec3( 0.3, 0.5, 0.2 ) ) ), irradiance, uBounce );
+	#include <lights_fragment_end>`)
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vSurf.z;')
     .replace('#include <opaque_fragment>', `float pk = max( totalDiffuse.r, max( totalDiffuse.g, totalDiffuse.b ) ), lim = 0.5;
 	if ( pk > lim ) outgoingLight -= totalDiffuse * ( 1.0 - ( lim + ( pk - lim ) / ( 1.0 + ( pk - lim ) * 2.3 ) ) / pk );
@@ -58,7 +61,8 @@ const _c = new THREE.Color(), _p = new THREE.Vector3(), _n = new THREE.Vector3()
 const DEG = Math.PI / 180, E = new THREE.Euler(), Q = new THREE.Quaternion(), ONE = [1, 1, 1];
 
 export class Toy {
-  constructor(root = new THREE.Group()) { this.root = root; this.joints = []; this.names = {}; this.parts = []; }
+  // skip: parts smaller than this radius are left out (models for far away)
+  constructor(root = new THREE.Group(), skip = 0) { this.skip = skip; this.root = root; this.joints = []; this.names = {}; this.parts = []; }
   // a moving point; parent = another joint's name (or null for the toy itself)
   joint(name, parent, x = 0, y = 0, z = 0) {
     const o = new THREE.Object3D(); o.position.set(x, y, z); o.name = name;
@@ -68,6 +72,7 @@ export class Toy {
   // color: hex, or (x, y, z) => hex from the point's place in the shape. at / rot (degrees) / size place it on the joint.
   // cell + uv(p) => [0..1, 0..1]: paint from the texture
   add(joint, geo, color, surf = 'vinyl', { at = [0, 0, 0], rot = [0, 0, 0], size = ONE, cell = null, uv = null, weights = null } = {}) {
+    if (this.skip) { geo.computeBoundingSphere(); if (geo.boundingSphere.radius < this.skip) { geo.dispose(); return; } }
     this.parts.push({ j: this.joints.indexOf(this.names[joint]), geo, color, surf: SURF[surf], at, rot, size: Array.isArray(size) ? size : [size, size, size], cell, uv, weights });
   }
   // everything merged, in the toy's own space at rest
@@ -80,7 +85,7 @@ export class Toy {
       _nm.getNormalMatrix(_m); if (!fn) _c.set(P.color);
       for (let i = 0; i < p.count; i++) {
         _p.fromBufferAttribute(p, i); if (fn) _c.set(P.color(_p.x, _p.y, _p.z));
-        const [u, v] = P.uv ? P.uv(_p) : [0.5, 0.5], w = P.weights && P.weights(_p);     // weights: [[joint, share], ...]
+        const [u, v] = P.uv ? P.uv(_p, i) : [0.5, 0.5], w = P.weights && P.weights(_p);     // weights: [[joint, share], ...]
         uvs.push((cell[0] + u * cell[2]) / SIZE, 1 - (cell[1] + (1 - v) * cell[3]) / SIZE);
         for (let k = 0; k < 4; k++) { si.push(w && w[k] ? this.joints.indexOf(this.names[w[k][0]]) : k ? 0 : P.j); sw.push(w ? (w[k] ? w[k][1] : 0) : k ? 0 : 1); }
         _p.applyMatrix4(_m); _n.fromBufferAttribute(n, i).applyMatrix3(_nm).normalize();
@@ -101,7 +106,7 @@ export function bake(root, make, radius, far = []) {
   const T = new Toy(root); make(T, 1);
   const skins = [T.geometry()], inv = root.matrixWorld.clone().invert();
   const bones = new THREE.Skeleton(T.joints, T.joints.map(j => new THREE.Matrix4().multiplyMatrices(inv, j.matrixWorld).invert()));
-  for (const [, q] of far) { const t = new Toy(); make(t, q); skins.push(t.geometry()); }
+  for (const [, q] of far) { const t = new Toy(undefined, q < 0.4 ? 0.19 : 0.06); make(t, q); skins.push(t.geometry()); }
   const lod = new THREE.LOD();
   skins.forEach((g, i) => {
     const m = new THREE.SkinnedMesh(g, toyMat); m.castShadow = true; m.bind(bones, new THREE.Matrix4());
@@ -109,5 +114,7 @@ export function bake(root, make, radius, far = []) {
     lod.addLevel(m, i ? far[i - 1][0] : 0, 0.05);
   });
   root.add(lod);
+  if (import.meta.env.DEV) T.sizes = T.parts.map(P => [T.joints[P.j].name, (P.geo.index ? P.geo.index.count : P.geo.attributes.position.count) / 3]);
+  T.parts = [];
   return { toy: T, lod };
 }

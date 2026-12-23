@@ -249,6 +249,8 @@ src/
   logo.js           logo SVGs as textures (banner, boards, kart badge)
   obstacles.js      hazards, warp gates, shortcut portals
   kart.js           the kart model
+  driver.js    character animation: arms, eyes, ears, scarf (visual only)
+  models/      modelling toolkit (shapes, one shared toy material) and the characters
   racer.js          physics, laps, grid, ranking
   ai.js             AI driving and item use
   items.js          item boxes, boost pads and every item
