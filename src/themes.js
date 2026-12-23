@@ -32,7 +32,7 @@ export const THEMES = {
     sky: ['#2c74c8', '#b9daf4'], fog: ['#bcd8ee', 170, 900],
     light: { dir: [0.6, 0.5, 0.4], sun: [0xfff2dc, 2.5], hemi: [0xd6e6ff, 0xb4c8e4, 0.8], env: 0.6, ground: '#a9c2dc', rim: [0xffffff, 0.45],
       panels: [[180, 50, 26, 10, 0xffffff, 0.9], [80, 35, 12, 16, 0xcfe6ff, 1.2]] },
-    grade: { exposure: 1.05, bloom: 0.35, sat: 1.12, contrast: 1.02, shadow: 0xf6faff, light: 0xfffefa, vig: 0.14 },
+    grade: { exposure: 1.3, bloom: 0.35, sat: 1.12, contrast: 1.02, shadow: 0xf6faff, light: 0xfffefa, vig: 0.14 },
     base: 'ground', ground: 'snow', road: { base: [92, 98, 108], line: '#ffffff', center: '#7fd0ff' },
     curb: ['#2a6fe0', '#ffffff'], wall: 'snowstone', skirt: 'snowrock',
     flora: { snowpines: 260, rocks: 80, grass: 1200 },

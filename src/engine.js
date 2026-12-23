@@ -23,7 +23,9 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 // unlit material that blooms (k = how much, 0..1)
 export function glowMat(params, k = 1) { const m = new THREE.MeshBasicMaterial(params); m.defines = { GLOW: k.toFixed(2) }; return m; }
 
-export const renderer = new THREE.WebGLRenderer({ antialias: settings.gfx === 'low', powerPreference: 'high-performance' });
+// No alpha in the canvas itself: on Low the scene is drawn straight to it, and the glow mask would make it see-through.
+const canvas = document.createElement('canvas'), ctxOpts = { alpha: false, antialias: settings.gfx === 'low', powerPreference: 'high-performance' };
+export const renderer = new THREE.WebGLRenderer({ canvas, context: canvas.getContext('webgl2', ctxOpts) || undefined, ...ctxOpts });
 {
   const gl = renderer.getContext(), blend = gl.blendFuncSeparate.bind(gl);
   gl.blendFuncSeparate = (a, b, c, d) => blend(a, b, a === gl.SRC_ALPHA && b === gl.ONE_MINUS_SRC_ALPHA ? gl.ZERO : c, d);

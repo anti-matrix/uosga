@@ -70,7 +70,7 @@ export function makeKart(color, suit, number = 1) {
   const M = (c, r = 0.5, m = 0.15) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
   const dark = M(0x1d1d22, 0.6), carbon = M(0x26262c, 0.35, 0.4), suitM = M(suit, 0.8, 0);
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, metalness: 0.95, roughness: 0.18 });
-  const exhaust = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.9, roughness: 0.3, emissive: 0xff5a00, emissiveIntensity: 0 });
+  const exhaust = new THREE.MeshStandardMaterial({ color: 0x17171c, metalness: 0.2, roughness: 0.7, emissive: 0xff5a00, emissiveIntensity: 0 });
   const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
 
   // chassis and bodywork
@@ -100,7 +100,7 @@ export function makeKart(color, suit, number = 1) {
   const flames = [];
   for (const x of [0.36, -0.36]) {
     add(new THREE.CylinderGeometry(0.13, 0.17, 0.62, 12).rotateX(Math.PI / 2 + 0.25), chrome, x, 0.78, -1.62);
-    add(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 12).rotateX(Math.PI / 2 + 0.25), exhaust, x, 0.71, -1.93);
+    add(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 12).rotateX(Math.PI / 2 + 0.25), exhaust, x, 0.856, -1.922);
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.1), new THREE.MeshBasicMaterial({ map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     fl.rotation.x = -Math.PI / 2 - 0.25; fl.position.set(x, 0.66, -2.45); fl.visible = false; fl.userData = { fire: fl.material, nitro: nitroMat }; body.add(fl); flames.push(fl);
   }

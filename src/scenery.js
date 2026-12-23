@@ -413,22 +413,20 @@ function ground(theme) {
   if (theme.base === 'void') return;
   const size = 3200, seg = 64;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
-  const colors = [], p = geo.attributes.position;
+  const colors = [], p = geo.attributes.position, dark = theme.ground === 'snow' ? 0.07 : 0.28;     // snow stays white
   for (let i = 0; i < p.count; i++) { // large-scale tint variation so the repeating texture doesn't show
     const x = p.getX(i), y = p.getY(i);
-    const v = 0.72 + 0.28 * (Math.sin(x * 0.011) * Math.cos(y * 0.013) * 0.6 + Math.sin(x * 0.031 + y * 0.027) * 0.4);
+    const v = 1 - dark + dark * (Math.sin(x * 0.011) * Math.cos(y * 0.013) * 0.6 + Math.sin(x * 0.031 + y * 0.027) * 0.4);
     colors.push(v, v, v);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   const tex = groundTex(theme); tex.repeat.set(size / 22, size / 22);
   const lava = theme.base === 'lava';
-  const m = new THREE.MeshStandardMaterial({
-    color: lava ? 0x181010 : 0xffffff, map: tex, vertexColors: true, roughness: lava ? 0.6 : 1,
-    emissive: lava ? 0xffffff : 0, emissiveMap: lava ? tex : null, emissiveIntensity: lava ? 1 : 0,
-  });
+  // lava only shines by itself: lit, the sun and sky reflect in it and wash it out to pink
+  const m = lava ? glowMat({ map: tex, vertexColors: true }, 0.5) : new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1 });
   const g = new THREE.Mesh(geo, m); g.rotation.x = -Math.PI / 2; g.position.y = lava ? -3 : groundY - 0.03; g.receiveShadow = !lava;
   root.add(g);
-  if (lava) anim.push((dt, t) => { tex.offset.set(Math.sin(t * 0.05) * 0.2, t * 0.01); m.emissiveIntensity = 1 + Math.sin(t * 2) * 0.08; });
+  if (lava) anim.push((dt, t) => { tex.offset.set(Math.sin(t * 0.05) * 0.2, t * 0.01); m.color.setScalar(1 + Math.sin(t * 2) * 0.08); });
 }
 
 // ---------- entry points ----------
