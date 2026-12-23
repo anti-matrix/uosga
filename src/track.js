@@ -66,8 +66,9 @@ export function disposeGroup(g) {
     if (o.geometry) o.geometry.dispose();
     const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const m of mats) { for (const k of ['map', 'bumpMap', 'emissiveMap', 'alphaMap']) if (m[k]) m[k].dispose(); m.dispose(); }
+    if (o.isInstancedMesh) o.dispose();
   });
-  scene.remove(g);
+  g.removeFromParent();
 }
 
 // ---------- building ----------
@@ -151,26 +152,26 @@ function buildRoad(theme) {
   const rt = roadTex(theme); rt.repeat.set(1, 1);
   const neon = !!theme.road.neon;
   ribbon(W / 2, -W / 2, 0.02, 0.02, 18, new THREE.MeshStandardMaterial({
-    map: rt, bumpMap: rt, bumpScale: 0.04, roughness: neon ? 0.35 : 0.88, metalness: neon ? 0.3 : 0,
-    emissive: neon ? 0x2a1050 : 0x000000, emissiveMap: neon ? rt : null, side: side2,
+    map: rt, roughness: neon ? 0.35 : 0.88, metalness: neon ? 0.3 : 0,
+    emissive: neon ? 0xffffff : 0x000000, emissiveMap: neon ? rt : null, side: side2,
   }));
-  const curbMat = new THREE.MeshStandardMaterial({ map: curbTex(theme), roughness: 0.6, side: side2, emissive: neon ? 0x401050 : 0 });
+  const curbMat = new THREE.MeshStandardMaterial({ map: curbTex(theme), roughness: 0.6, side: side2 });
   ribbon(edge, W / 2, 0.05, 0.05, 5, curbMat);
   ribbon(-W / 2, -edge, 0.05, 0.05, 5, curbMat);
   const wt = wallTex(theme);
   const wallMat = new THREE.MeshStandardMaterial({
     map: wt, roughness: 0.6, side: side2,
-    transparent: theme.wall === 'neon', opacity: theme.wall === 'neon' ? 0.85 : 1,
-    emissive: theme.wall === 'neon' ? 0xffffff : 0, emissiveMap: theme.wall === 'neon' ? wt : null, emissiveIntensity: 0.6,
+    emissive: theme.wall === 'neon' ? 0xffffff : 0, emissiveMap: theme.wall === 'neon' ? wt : null, emissiveIntensity: 1.3,
   });
   for (const o of [edge, -edge]) { const wm = ribbon(o, o, 0, 1.2, 8, wallMat); wm.castShadow = true; }
   // wall tops (a thin cap so walls look solid from above)
-  const capMat = new THREE.MeshStandardMaterial({ color: theme.wall === 'neon' ? 0x2ff0ff : 0xdddddd, roughness: 0.5, emissive: theme.wall === 'neon' ? 0x1a8090 : 0 });
+  const capMat = new THREE.MeshStandardMaterial({ color: theme.wall === 'neon' ? 0x2ff0ff : 0xdddddd, roughness: 0.5, emissive: theme.wall === 'neon' ? 0x2ff0ff : 0 });
   ribbon(edge + 0.35, edge, 1.2, 1.2, 8, capMat); ribbon(-edge, -edge - 0.35, 1.2, 1.2, 8, capMat);
 
   // embankments / undersides
   const st = skirtTex(theme);
-  const skirtMat = new THREE.MeshStandardMaterial({ map: st, bumpMap: st, bumpScale: 0.08, roughness: 0.95, side: side2, flatShading: false });
+  const skirtMat = new THREE.MeshStandardMaterial({ map: st, roughness: 0.95, side: side2 });
+  if (theme.skirt === 'basalt') { skirtMat.emissive.set(0xff7020); skirtMat.emissiveMap = st; skirtMat.emissiveIntensity = 1.6; }   // glowing cracks
   const out = edge + 0.35;
   if (theme.base === 'void') {
     const under = s => s.p.y - 3.5;
@@ -216,7 +217,7 @@ function buildGantry(theme) {
   // start lights
   const lights = [];
   for (let k = 0; k < 3; k++) {
-    const l = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0x000000 }));
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0x000000, emissiveIntensity: 2.5 }));
     l.position.set(-1.6 + k * 1.6, 7.4, -0.4); g.add(l); lights.push(l);
   }
   track.startLights = lights;

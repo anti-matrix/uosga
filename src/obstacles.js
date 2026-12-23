@@ -5,6 +5,7 @@
 // Game logic talks to the rest through events: 'hit' (via hitRacer), 'bump', 'slip', 'warp', 'jump'.
 import * as THREE from 'three';
 import { N } from './config.js';
+import { glowMat } from './engine.js';
 import { angDiff, canvasTex, seeded } from './utils.js';
 import { S, track, at, latOf, wrap, samplesFor, ribbon } from './track.js';
 import { hitRacer } from './items.js';
@@ -56,9 +57,9 @@ function bumper(o) {
   const g = new THREE.Group(); const s = S[i];
   g.position.copy(s.p).addScaledVector(s.side, lat);
   if (track.def.theme === 'space') {
-    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(size * 0.6, size * 0.8, 3, 8), mat(0x2a1a60, { emissive: 0x5a3aff, emissiveIntensity: 0.5 }));
+    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(size * 0.6, size * 0.8, 3, 8), mat(0x2a1a60, { emissive: 0x5a3aff, emissiveIntensity: 0.9 }));
     pylon.position.y = 1.5; g.add(pylon);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(size * 0.75, 0.15, 6, 20), new THREE.MeshBasicMaterial({ color: 0x2ff0ff })); ring.rotation.x = Math.PI / 2; ring.position.y = 2.6; g.add(ring);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(size * 0.75, 0.15, 6, 20), glowMat({ color: 0x2ff0ff }, 1.0)); ring.rotation.x = Math.PI / 2; ring.position.y = 2.6; g.add(ring);
   } else if (track.def.theme === 'canyon' && rng() < 0.5) {
     const bm = mat(0xb04020, { metalness: 0.3 });
     for (const [x, z, y] of [[-0.7, 0, 0], [0.7, 0, 0], [0, 0, 1.3]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.3, 12), bm); b.position.set(x * size / 2, 0.65 + y, z); b.castShadow = true; g.add(b); }
@@ -144,7 +145,7 @@ function spinner(o) {
   const neon = track.def.theme === 'space';
   const post = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.3, 2.6, 14), mat(0x3a3f48, { metalness: 0.6 })); post.position.y = 1.3; post.castShadow = true; g.add(post);
   const rot = new THREE.Group(); rot.position.y = 1.0; g.add(rot);
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(L * 2, 0.7, 0.7), mat(0xffffff, { map: stripeTex(neon ? '#ff2fd0' : '#e8283a', '#ffffff', 16), emissive: neon ? 0x401040 : 0 }));
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(L * 2, 0.7, 0.7), mat(0xffffff, { map: stripeTex(neon ? '#ff2fd0' : '#e8283a', '#ffffff', 16), emissive: neon ? 0xff2fd0 : 0, emissiveIntensity: 0.5 }));
   bar.castShadow = true; rot.add(bar);
   for (const x of [L, -L]) { const cap = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), mat(0xffc400, { emissive: 0x332200 })); cap.position.x = x; rot.add(cap); }
   let ang = 0;
@@ -197,7 +198,7 @@ function jumppad(o) {
     g.fillStyle = '#2ff0ff';
     for (let k = 0; k < 3; k++) { const y = 100 - k * 36; g.beginPath(); g.moveTo(20, y); g.lineTo(64, y - 30); g.lineTo(108, y); g.lineTo(108, y + 12); g.lineTo(64, y - 18); g.lineTo(20, y + 12); g.fill(); }
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 5).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.8 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 5).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.3 }));
   m.position.copy(s.p).addScaledVector(s.side, lat); m.position.y += 0.08; m.rotation.y = s.h + Math.PI; track.group.add(m);
   return {
     type: 'jumppad', i, lat,
@@ -213,7 +214,7 @@ function jumppad(o) {
 function gate(i, radius, colors, lat = 0, scaleY = 1) {
   const s = S[i], g = new THREE.Group();
   g.position.copy(s.p).addScaledVector(s.side, lat); g.rotation.y = s.h; track.group.add(g);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.55, 10, 40, Math.PI), mat(0x30304a, { metalness: 0.7, roughness: 0.3, emissive: new THREE.Color(colors[0]), emissiveIntensity: 0.6 }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.55, 10, 40, Math.PI), mat(0x30304a, { metalness: 0.7, roughness: 0.3, emissive: new THREE.Color(colors[0]), emissiveIntensity: 1.4 }));
   ring.scale.y = scaleY; g.add(ring);
   const tex = portalTex(colors[0], colors[1]);
   const disc = new THREE.Mesh(new THREE.CircleGeometry(radius - 0.3, 40, 0, Math.PI), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));

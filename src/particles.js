@@ -7,7 +7,9 @@ export function spawn(x, y, z, vx, vy, vz, color, size, life, grow = 1, grav = 0
   if (parts.length > 600) return;
   let m = partPool.pop();
   if (!m) m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
-  m.material.color.set(color); m.material.opacity = 1;
+  const c = m.material.color.set(color); m.material.opacity = 1;
+  // coloured ones are sparks and flames: additive, so they glow. Greyish ones are smoke, dust and snow.
+  m.material.blending = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) > 0.45 ? THREE.AdditiveBlending : THREE.NormalBlending;
   m.position.set(x, y, z); m.scale.setScalar(size); scene.add(m);
   parts.push({ m, vx, vy, vz, life, max: life, size, grow, grav });
 }

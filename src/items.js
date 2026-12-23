@@ -9,7 +9,7 @@
 // game.net.* calls here. Clients only draw the projectiles the host reports (see src/net/race.js).
 import * as THREE from 'three';
 import { N } from './config.js';
-import { scene } from './engine.js';
+import { scene, glowMat } from './engine.js';
 import { angDiff, dirOf, clamp, rnd, canvasTex } from './utils.js';
 import { S, track, placeOnTrack, nearestIdx, at, latOf, wrap, samplesFor } from './track.js';
 import { spawn } from './particles.js';
@@ -29,7 +29,7 @@ const boxTex = canvasTex(128, 128, (g, w, h) => {
   g.strokeStyle = '#fff'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8);
   g.fillStyle = '#fff'; g.font = 'bold 88px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', w / 2, h / 2 + 6);
 });
-const boxMat = new THREE.MeshStandardMaterial({ map: boxTex, transparent: true, opacity: 0.88, emissive: 0x331133 });
+const boxMat = new THREE.MeshStandardMaterial({ map: boxTex, roughness: 0.35, emissive: 0xffffff, emissiveMap: boxTex, emissiveIntensity: 0.55 });
 const boxGeo = new THREE.BoxGeometry(1.8, 1.8, 1.8);
 export const itemBoxes = [];
 const pads = [];
@@ -54,7 +54,7 @@ export function buildItems(def) {
     itemBoxes.push({ m, idx: i, lat, respawn: 0, baseY: m.position.y, spin: (itemBoxes.length * 1.7) % 6 });
   }
   const pad = (i, lat, width, len) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, len).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: padTex }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, len).rotateX(-Math.PI / 2), glowMat({ map: padTex }, 0.5));
     placeOnTrack(m, i, lat, 0.07);
     m.rotation.x = -Math.atan(S[i].slope); m.rotation.order = 'YXZ';
     track.group.add(m); pads.push({ m, idx: i, w: width / 2 + 0.3, l: len / 2 });
@@ -198,7 +198,7 @@ export function makeProjMesh(kind) {
       const sp = new THREE.Mesh(spikeGeo, mineMat);
       const a = k / 6 * Math.PI * 2; sp.position.set(Math.cos(a) * 0.75, 0, Math.sin(a) * 0.75); sp.rotation.z = -Math.PI / 2; sp.rotation.y = -a; g.add(sp);
     }
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020 }));
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), glowMat({ color: 0xff2020 }, 1.0));
     light.position.y = 0.7; g.add(light); g.userData.light = light;
     return g;
   }
@@ -319,7 +319,7 @@ export function updateMissiles(dt) {
 export const balls = [];
 export const BOMB = { life: 6, blast: 6, steer: 0.6, aiSteer: 0.35 };   // seconds, metres, max angle to the road (human / AI)
 const ballGeo = new THREE.SphereGeometry(0.85, 16, 12), ballMat = new THREE.MeshStandardMaterial({ color: 0x1d1d22, metalness: 0.7, roughness: 0.35 });
-const bandGeo = new THREE.TorusGeometry(0.85, 0.09, 6, 24), bandMat = new THREE.MeshBasicMaterial({ color: 0xff7a00 });
+const bandGeo = new THREE.TorusGeometry(0.85, 0.09, 6, 24), bandMat = glowMat({ color: 0xff7a00 }, 1.0);
 const latAt = (idx, pos) => (pos.x - S[idx].p.x) * S[idx].side.x + (pos.z - S[idx].p.z) * S[idx].side.z;
 function fireBomb(r) {
   const m = makeProjMesh('bomb'); scene.add(m);

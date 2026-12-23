@@ -2,7 +2,7 @@
 // Chase camera (follows height and snaps through portals), orbit mode for the title screen and the
 // results screen. Also moves the sun so the shadow camera follows the action.
 import * as THREE from 'three';
-import { camera, sun } from './engine.js';
+import { camera, fitSun } from './engine.js';
 import { dirOf, rnd } from './utils.js';
 import { S } from './track.js';
 import { game, events } from './game.js';
@@ -52,6 +52,7 @@ export function updateCamera(dt) {
   }
   const fov = mode === 'chase' ? 68 + Math.max(0, r.speed) * 0.12 + (r.boost > 0 ? 10 : 0) : 60;
   camera.fov += (fov - camera.fov) * Math.min(1, 4 * dt); camera.updateProjectionMatrix();
-  const c = mode === 'title' ? S[40].p : r.pos, cy = mode === 'title' ? S[40].p.y : r.wy;
-  sun.position.set(c.x + 40, cy + 90, c.z + 30); sun.target.position.set(c.x, cy, c.z);
+  // shadows: around the action, mostly ahead of the kart
+  if (mode === 'title') fitSun(S[40].p.x, S[40].p.y, S[40].p.z, 70);
+  else { const k = mode === 'chase' ? 26 : 0; fitSun(r.pos.x + Math.sin(r.heading) * k, r.wy, r.pos.z + Math.cos(r.heading) * k, 40); }
 }

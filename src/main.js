@@ -1,10 +1,11 @@
 // ================= BOOT + MAIN LOOP =================
 import './style.css';
 import { renderer, scene, camera } from './engine.js';
+import { renderFrame, applyGfx, setTone, setGrade } from './post.js';
 import { TRACKS } from './tracks.js';
 import { THEMES } from './themes.js';
 import { track, buildTrack } from './track.js';
-import { buildScenery, updateScenery } from './scenery.js';
+import { buildScenery, rebuildScenery, updateScenery } from './scenery.js';
 import { buildFeatures, updateFeatures, resetFeatures } from './obstacles.js';
 import { game, events } from './game.js';
 import { createRacers, resetRacers, updateRacer, tickItemRoll, kartCollisions, respawn, rankRacers, defaultSetup, onlineSetup } from './racer.js';
@@ -88,6 +89,7 @@ initMenu({
   restart: restartRace,
   startTrack: i => startTrack(i),
   results: () => result,
+  graphics: () => { applyGfx(); rebuildScenery(); },
 });
 // online menus (src/net); only used once the player picks Online
 initNet({ toTitle: () => startTrack(0, true), startTrack, results: () => result });
@@ -189,9 +191,6 @@ function simulate(dt, t) {
   if (net) net.postStep(dt);
 }
 
-startTrack(0, true);
-openMenu('title', false);
-
 let last = performance.now();
 // one tick. visible = false: the tab is hidden during an online race, so no rendering, and the
 // longer gap since the last tick is simulated in steps of at most 50 ms
@@ -213,10 +212,12 @@ function draw(dt, now) {
   if (game.state !== 'menu') updateHUD();
   updateAudio();
   updateRumble(dt);
-  renderer.render(scene, camera);
+  renderFrame();
 }
 function loop(now) { requestAnimationFrame(loop); step(now, true); }
-requestAnimationFrame(loop);
+// ?showroom (dev only): a turntable for the karts instead of the game
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('showroom')) import('./showroom.js').then(m => m.startShowroom());
+else { startTrack(0, true); openMenu('title', false); requestAnimationFrame(loop); }
 
 // Browsers stop requestAnimationFrame in hidden tabs. During an online race the game must go on
 // (the host runs the AI and the items for everyone), so a worker timer, which hidden tabs don't
@@ -228,4 +229,4 @@ try {
 } catch (e) { /* no workers: hidden tabs pause */ }
 
 // dev-only hook for automated checks in the browser console
-if (import.meta.env.DEV) window.__uosga = { game, track, TRACKS, settings, startTrack, simulate, closeMenu, openMenu };
+if (import.meta.env.DEV) window.__uosga = { game, track, TRACKS, settings, startTrack, simulate, closeMenu, openMenu, scene, camera, renderer, render: renderFrame, setTone, setGrade, frameInfo: () => renderer.info.render };

@@ -3,7 +3,9 @@
 // userData: body (tilts/spins), wheels [{ w, r }], fronts (steering pivots), exhaust (material that
 // glows on boost), flames (meshes shown while boosting).
 import * as THREE from 'three';
+import { glowMat } from './engine.js';
 import { canvasTex } from './utils.js';
+import { addRim } from './light.js';
 import { BADGE, logoTex } from './logo.js';
 
 const hex = c => '#' + new THREE.Color(c).getHexString();
@@ -43,8 +45,10 @@ function flapTex(color) {
 function helmetTex(color, suit) {
   return canvasTex(128, 64, (g, w, h) => {
     g.fillStyle = hex(color); g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ffffff'; g.fillRect(w * 0.47, 0, w * 0.06, h);
-    g.fillStyle = hex(suit); g.fillRect(w * 0.44, 0, w * 0.02, h); g.fillRect(w * 0.54, 0, w * 0.02, h);
+    for (const x of [0, 0.5, 1]) {                       // stripe over the top: front (0.5) and back (the seam)
+      g.fillStyle = '#ffffff'; g.fillRect(w * (x - 0.03), 0, w * 0.06, h);
+      g.fillStyle = hex(suit); g.fillRect(w * (x - 0.06), 0, w * 0.02, h); g.fillRect(w * (x + 0.04), 0, w * 0.02, h);
+    }
   });
 }
 const flameTex = canvasTex(32, 64, (g, w, h) => {
@@ -111,9 +115,9 @@ export function makeKart(color, suit, number = 1) {
     add(new THREE.SphereGeometry(0.11, 8, 6), dark, sx * 0.22, 1.18, 0.38);             // gloves
   }
   const helmet = add(new THREE.SphereGeometry(0.43, 20, 14), new THREE.MeshPhysicalMaterial({ map: helmetTex(color, suit), roughness: 0.25, clearcoat: 1 }), 0, 1.8, -0.3);
-  helmet.rotation.y = Math.PI / 2;
+  helmet.rotation.y = -Math.PI / 2;
   const visor = add(new THREE.SphereGeometry(0.44, 16, 8, -0.9, 1.8, 1.1, 0.7), new THREE.MeshStandardMaterial({ color: 0x15202e, metalness: 0.9, roughness: 0.1 }), 0, 1.8, -0.3);
-  visor.castShadow = false;
+  visor.castShadow = false; visor.rotation.y = Math.PI / 2;     // faces +Z like the kart
   add(new THREE.BoxGeometry(0.08, 0.32, 0.4), paint, 0, 2.2, -0.42);                      // helmet fin
   const sw = add(new THREE.TorusGeometry(0.26, 0.05, 6, 16), dark, 0, 1.22, 0.42); sw.rotation.x = -0.6;
   add(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 6), dark, 0, 1.0, 0.6).rotation.x = -0.6;
@@ -143,7 +147,7 @@ export function makeKart(color, suit, number = 1) {
   shield.position.y = 1.0; shield.visible = false; g.add(shield);
   // orbit guard: three glowing spiked orbs (racer.js moves them, one disappears per hit)
   const guard = new THREE.Group(); guard.position.y = 1.0; guard.visible = false; g.add(guard);
-  const orbMat = new THREE.MeshStandardMaterial({ color: 0x3dffb0, emissive: 0x12b070, emissiveIntensity: 1, roughness: 0.3 }), spikeMat = new THREE.MeshBasicMaterial({ color: 0xeaffd0 });
+  const orbMat = new THREE.MeshStandardMaterial({ color: 0x3dffb0, emissive: 0x12b070, emissiveIntensity: 1, roughness: 0.3 }), spikeMat = glowMat({ color: 0xeaffd0 }, 0.8);
   for (let k = 0; k < 3; k++) {
     const orb = new THREE.Group(); orb.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), orbMat));
     for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
@@ -152,6 +156,7 @@ export function makeKart(color, suit, number = 1) {
     }
     guard.add(orb);
   }
+  g.traverse(o => { for (const m of [o.material].flat()) if (m && m.isMeshStandardMaterial) addRim(m); });
   g.userData = { body, wheels, fronts, exhaust, flames, blob, shield, guard };
   return g;
 }

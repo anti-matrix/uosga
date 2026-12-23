@@ -44,6 +44,16 @@ export const AI_LEVELS = {
 export const MODES = ['arcade', 'easy', 'medium', 'hard'];
 export const MODE_NAME = { arcade: 'Arcade', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
+// ---- graphics setting ----
+// ratio: cap on the device pixel ratio · shadow: shadow map size · post: HDR, bloom, grading (post.js)
+// samples: antialiasing · density: share of the scenery (trees, grass, rocks)
+export const GFX = {
+  low:    { ratio: 1,    shadow: 1024, post: false, samples: 0, density: 0.5 },
+  medium: { ratio: 1.25, shadow: 2048, post: true,  samples: 4, density: 1 },
+  high:   { ratio: 2,    shadow: 4096, post: true,  samples: 4, density: 1.5 },
+};
+export const GFX_NAME = { low: 'Low', medium: 'Medium', high: 'High' };
+
 // ---- karts: the eight looks. Single-player: index PLAYER_KART is yours, the rest are AI rivals in
 // this grid order. Online: each player picks one (unique per room); max = AI base top speed.
 export const KARTS = [

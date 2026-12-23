@@ -9,7 +9,7 @@ import { REMAP_STEPS, startCapture, stopCapture, pollCapture, getLayout, setLayo
 import { rumbleEnabled, toggleRumble, canRumble } from './rumble.js';
 import { isMuted, toggleMute, blip } from './audio.js';
 import { settings, saveSettings } from './settings.js';
-import { MODE_NAME } from './config.js';
+import { MODE_NAME, GFX, GFX_NAME } from './config.js';
 import { stopConfetti } from './results.js';
 import { progress, isUnlocked } from './progress.js';
 import { TRACKS } from './tracks.js';
@@ -21,7 +21,7 @@ import logoUrl from '../docs/uosga-wordmark.svg';
 let screen = null;        // null (closed) | 'title' | 'modes' | 'tracks' | 'main' | 'settings' | 'controls' | 'remap' | 'results'
 let sel = 0, items = [], from = ['main', 0];   // from: the screen and item Settings was opened from
 let remap = null;         // { index, id, step, layout }
-let hooks = { restart() {}, startTrack() {}, results: () => ({}) };
+let hooks = { restart() {}, startTrack() {}, results: () => ({}), graphics() {} };
 let cur = null;           // definition of the screen on show
 const extra = {};         // screens added by other modules (the online menus in src/net)
 export function registerScreen(name, fn) { extra[name] = fn; }
@@ -107,11 +107,19 @@ function settingsScreen() {
     title: 'Settings', text: '',
     items: [
       { label: 'Controls & sensitivity', run: () => show('controls') },
+      gfxItem(),
       { label: `Sound: ${isMuted() ? 'Off' : 'On'}`, run: () => { toggleMute(); show('settings', sel); } },
       { label: `Rumble: ${rumbleEnabled() ? 'On' : 'Off'}`, run: () => { toggleRumble(); show('settings', sel); } },
       { label: 'Back', run: back },
     ],
   };
+}
+
+// graphics: takes effect at once (the scenery is rebuilt for its density)
+function gfxItem() {
+  const names = Object.keys(GFX), i = names.indexOf(settings.gfx);
+  const change = d => { settings.gfx = names[(i + d + names.length) % names.length]; saveSettings(); hooks.graphics(); show('settings', sel); };
+  return { html: `<span class="nm">Graphics</span><span class="sens">◀ ${GFX_NAME[settings.gfx]} ▶</span>`, run: () => change(1), adjust: change };
 }
 
 function sensItem(key, label) {
