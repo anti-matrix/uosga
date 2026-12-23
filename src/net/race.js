@@ -110,7 +110,8 @@ function hostToLobby() {
   backToLobby();
   broadcastLobby();
 }
-function leaveRoom() { if (session.api) session.api.leave(); endRace(); hooks.toTitle(); show('online'); }
+function leaveRoom(to = 'online') { if (session.api) session.api.leave(); endRace(); hooks.toTitle(); show(to); }
+const homeItem = () => ({ label: `Return to main menu (${session.role === 'host' ? 'closes' : 'leaves'} the room)`, run: () => leaveRoom('title') });
 
 // ---------- game.net ----------
 function makeNet(host, at) {
@@ -318,8 +319,9 @@ function pauseScreen() {
     text: `<b>${esc(track.def ? track.def.name : '')}</b> · lap ${lap}/${track.laps} · room <b>${esc(session.code)}</b><div class="hintline">Online races don't pause: the race keeps running behind this menu.</div>`,
     items: [
       { label: 'Resume', run: closeMenu },
-      { label: session.role === 'host' ? 'Leave room (ends the race for everyone)' : 'Leave room', run: leaveRoom },
+      { label: session.role === 'host' ? 'Leave room (ends the race for everyone)' : 'Leave room', run: () => leaveRoom() },
       { label: 'Settings', run: () => openSettings() },
+      homeItem(),
     ],
     back: closeMenu, onPause: closeMenu,
   };
@@ -327,7 +329,7 @@ function pauseScreen() {
 
 function resultsScreen() {
   const R = hooks.results();
-  if (!R || !game.net) return { title: 'Results', text: '', items: [{ label: 'Leave room', run: leaveRoom }] };
+  if (!R || !game.net) return { title: 'Results', text: '', items: [{ label: 'Leave room', run: () => leaveRoom() }] };
   const st = R.standings, place = st.findIndex(s => s.isPlayer) + 1, win = place === 1;
   const head = win ? 'VICTORY!' : place <= 3 ? `${ordinal(place)} PLACE!` : `${ordinal(place)} place`;
   const rows = st.map((s, i) => `<tr class="${s.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${hexc(s.color)}"></i>${esc(s.name)}</td><td>${s.finished ? fmtTime(s.time) : '<em>racing…</em>'}</td></tr>`).join('');
@@ -340,7 +342,8 @@ function resultsScreen() {
       ${host ? '' : '<div class="hintline">Waiting for the host to go back to the lobby…</div>'}`,
     items: [
       ...(host ? [{ label: 'Back to the lobby (everyone)', run: hostToLobby }] : []),
-      { label: 'Leave room', run: leaveRoom },
+      { label: 'Leave room', run: () => leaveRoom() },
+      homeItem(),
     ],
     hint: 'Enter / A select',
   };

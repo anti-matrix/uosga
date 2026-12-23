@@ -89,6 +89,7 @@ initMenu({
   restart: restartRace,
   startTrack: i => startTrack(i),
   results: () => result,
+  toTitle: () => startTrack(0, true),
   graphics: () => { applyGfx(); rebuildScenery(); },
 });
 // online menus (src/net); only used once the player picks Online

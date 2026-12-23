@@ -21,7 +21,7 @@ import logoUrl from '../docs/uosga-wordmark.svg';
 let screen = null;        // null (closed) | 'title' | 'modes' | 'tracks' | 'main' | 'settings' | 'controls' | 'remap' | 'results'
 let sel = 0, items = [], from = ['main', 0];   // from: the screen and item Settings was opened from
 let remap = null;         // { index, id, step, layout }
-let hooks = { restart() {}, startTrack() {}, results: () => ({}), graphics() {} };
+let hooks = { restart() {}, startTrack() {}, results: () => ({}), graphics() {}, toTitle() {} };
 let cur = null;           // definition of the screen on show
 const extra = {};         // screens added by other modules (the online menus in src/net)
 export function registerScreen(name, fn) { extra[name] = fn; }
@@ -88,6 +88,7 @@ function tracksScreen() {
   };
 }
 
+const homeItem = { label: 'Return to main menu', run: () => { closeMenu(); hooks.toTitle(); show('title'); } };
 function mainScreen() {
   return {
     title: 'Paused', text: `<b>${esc(track.def.name)}</b> · ${MODE_NAME[settings.mode]} · lap ${Math.max(1, Math.min(game.player.lap, track.laps))}/${track.laps}<div class="hintline kbd">Press <b>Tab</b> while racing to show or hide the controls.</div>`,
@@ -96,6 +97,7 @@ function mainScreen() {
       { label: 'Restart', run: () => { closeMenu(); hooks.restart(); } },
       { label: 'Change track or mode', run: () => show('modes', ['arcade', 'easy', 'medium', 'hard'].indexOf(settings.mode)) },
       { label: 'Settings', run: () => openSettings() },
+      homeItem,
     ],
   };
 }
@@ -223,6 +225,7 @@ function resultsScreen() {
       ...(hasNext ? [{ label: `Next race: ${TRACKS[track.index + 1].name} ▶`, run: () => { closeMenu(); hooks.startTrack(track.index + 1); } }] : []),
       { label: 'Race again', run: () => { closeMenu(); hooks.restart(); } },
       { label: 'Choose track', run: () => show('tracks', track.index) },
+      homeItem,
     ],
     hint: 'Enter / A select',
   };
@@ -236,6 +239,7 @@ export function podium(st) {
 const SCREENS = { title: titleScreen, modes: modesScreen, tracks: tracksScreen, main: mainScreen, settings: settingsScreen, controls: controlsScreen, remap: remapScreen, results: resultsScreen };
 export function show(name, selIndex = 0) {
   if (name !== 'results' && name !== 'netresults') stopConfetti();
+  const panel = $('menu').firstElementChild, top = screen === name ? panel.scrollTop : 0;   // a redraw keeps the scroll position
   screen = name;
   const def = cur = (SCREENS[name] || extra[name])();
   setTextCapture(def.capture || null);
@@ -266,7 +270,7 @@ export function show(name, selIndex = 0) {
     b.addEventListener('mousemove', () => { if (sel !== i && !it.disabled) { sel = i; highlight(); } });
     box.appendChild(b);
   });
-  $('menu').hidden = false;
+  $('menu').hidden = false; panel.scrollTop = top;
   highlight();
   if (def.keys && touch.on && sel > 0) box.children[sel].scrollIntoView({ block: 'nearest' });   // code complete: bring Join up
 }
@@ -274,7 +278,7 @@ function highlight() { [...$('menuItems').children].forEach((b, i) => b.classLis
 function move(d) {
   if (!items.length) return;
   for (let k = 0; k < items.length; k++) { sel = (sel + d + items.length) % items.length; if (!items[sel].disabled) break; }
-  highlight();
+  highlight(); $('menuItems').children[sel].scrollIntoView({ block: 'nearest' });
 }
 function activate() { const it = items[sel]; if (it && !it.disabled) it.run(); }
 
